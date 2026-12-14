@@ -1,0 +1,89 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, Arial, sans-serif; font-size: 14px; color: #1d1d1f; background: #f2f3f5; }
+.kopf { display: flex; align-items: center; justify-content: space-between; padding: 8px 16px; background: #1f3a5f; color: #fff; }
+.kopf h1 { font-size: 18px; margin: 0; } .kopf small { font-weight: normal; opacity: .8; font-size: 13px; }
+.kopf nav button { background: transparent; color: #fff; border: 1px solid #ffffff66; padding: 6px 12px; margin-left: 6px; border-radius: 4px; cursor: pointer; }
+.kopf nav button.aktiv { background: #fff; color: #1f3a5f; }
+.raster { display: grid; grid-template-columns: 290px minmax(0, 1fr) 390px; gap: 10px; padding: 10px; align-items: start; }
+.raster:has(.rechenweg) { grid-template-columns: 290px minmax(0, 1fr); }
+.spalte { background: #fff; border: 1px solid #d5d8dd; border-radius: 6px; padding: 10px 12px; }
+h2 { font-size: 16px; margin: 4px 0 10px; } h3 { font-size: 14px; margin: 14px 0 6px; }
+.feld { display: grid; grid-template-columns: 1fr 78px 34px; gap: 6px; align-items: center; margin: 4px 0; }
+.feld .lab { font-size: 13px; } .feld .einh { color: #666; font-size: 12px; }
+.feld input, .feld select { width: 100%; padding: 3px 5px; font-size: 13px; text-align: right; border: 1px solid #bbb; border-radius: 3px; }
+.feld select { text-align: left; } input.falsch { border-color: #c00; background: #fff0f0; }
+.paar { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .paar .feld { grid-template-columns: 1fr 52px 22px; }
+.umschalter { display: flex; gap: 12px; margin: 6px 0 2px; font-size: 13px; }
+.haken { display: block; font-size: 12px; margin: 6px 0; }
+.abgeleitet { font-size: 12px; background: #eef4fb; padding: 3px 6px; border-radius: 3px; margin: 4px 0; }
+.pruef { font-size: 11px; background: #fff1bf; color: #7a5800; padding: 1px 6px; border-radius: 8px; font-weight: normal; }
+.hinweis { font-size: 12px; color: #555; margin: 4px 0; }
+.annahmen { font-size: 12px; padding-left: 18px; margin: 0; } .annahmen li { margin: 3px 0; }
+.werkzeug { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 6px; font-size: 13px; }
+.werkzeug select, .werkzeug input { padding: 3px 5px; }
+.werkzeug button, .rechenweg button { padding: 4px 12px; border: 1px solid #1f3a5f; background: #1f3a5f; color: #fff; border-radius: 4px; cursor: pointer; }
+.exporte { margin-left: auto; display: flex; gap: 6px; }
+.ebenen label { white-space: nowrap; } .schriftfeld input { width: 130px; }
+.blattrahmen { background: #8c9198; padding: 10px; border-radius: 4px; }
+.blattrahmen svg { width: 100%; height: auto; display: block; box-shadow: 0 1px 6px #0005; }
+.meldung { padding: 6px 10px; border-radius: 4px; margin: 6px 0; background: #eef4fb; }
+.meldung.warn { background: #fff1bf; } .meldung.fehler { background: #ffd6d6; color: #900; font-weight: bold; }
+.ampel { padding: 8px 10px; border-radius: 4px; font-weight: bold; margin-bottom: 8px; }
+.ampel.ok { background: #dff3e3; color: #14532d; } .ampel.fehler { background: #ffd6d6; color: #b00000; }
+table { border-collapse: collapse; width: 100%; }
+.werte td { padding: 2px 4px; font-size: 13px; } .werte td:nth-child(odd) { color: #555; }
+.tab th, .tab td { border: 1px solid #ccd; padding: 3px 5px; font-size: 12.5px; text-align: center; }
+.tab th { background: #eef1f5; }
+.tab tr.spickel td { background: #dbe9ff; } .tab tr.rot td { background: #ffd6d6; color: #b00000; font-weight: bold; }
+.tab tr.summe td { font-weight: bold; background: #f6f6f6; }
+.kontrollen { list-style: none; padding: 0; margin: 0; font-size: 12.5px; }
+.kontrollen li { padding: 4px 6px; margin: 3px 0; border-radius: 3px; }
+.kontrollen .ok { background: #eef8f0; } .kontrollen .warn { background: #fff4d0; } .kontrollen .fehler { background: #ffd6d6; color: #a00; font-weight: bold; }
+.rechenweg { max-width: 1000px; } .rechenweg .meta { font-size: 13px; color: #333; margin: 2px 0; }
+.rw td { padding: 4px 6px; border-bottom: 1px solid #e3e3e3; font-size: 13.5px; vertical-align: top; }
+.rw .txt { width: 32%; color: #333; } .rw .frm { width: 30%; font-style: italic; } .rw .ein { font-family: 'Cambria Math', Cambria, Georgia, serif; }
+.rw .erg { text-decoration: underline double; font-weight: bold; } .rw .zw { text-decoration: underline; }
+@media (max-width: 1300px) { .raster { grid-template-columns: 290px minmax(0, 1fr); } .ergebnis { grid-column: 1 / -1; } }
+@media print {
+  body { background: #fff; font-size: 11pt; }
+  .nur-bildschirm { display: none !important; }
+  .raster { display: block; padding: 0; }
+  .spalte { border: none; padding: 0; }
+  .blattrahmen { background: none; padding: 0; } .blattrahmen svg { box-shadow: none; }
+  section { break-inside: avoid; }
+}
+.ergebnis { overflow-x: auto; } .ergebnis .tab th, .ergebnis .tab td { font-size: 12px; padding: 3px 4px; }
+.feld.kurz { grid-template-columns: auto 60px 24px; margin: 0; }
+.feld.breit { grid-template-columns: 1fr; } .feld.breit select { text-align: left; }
+.knoepfe { display: flex; gap: 6px; margin: 4px 0; } .knoepfe button { padding: 3px 8px; border: 1px solid #1f3a5f; background: #fff; color: #1f3a5f; border-radius: 4px; cursor: pointer; font-size: 12px; }
+.hinweis.eigen { background: #fff1bf; padding: 4px 6px; border-radius: 3px; color: #5a4300; }
+
+/* ---------- Handy ---------- */
+.mobilnav { display: none; }
+@media (max-width: 820px) {
+  body { font-size: 16px; padding-bottom: 64px; }
+  .kopf { padding: 8px 10px; } .kopf h1 { font-size: 16px; } .kopf h1 small { display: block; font-size: 12px; } .kopf nav { display: none; }
+  .raster, .raster:has(.rechenweg) { display: block; padding: 6px; }
+  .spalte { margin-bottom: 8px; }
+  .raster.m-eingaben .mitte, .raster.m-eingaben .ergebnis,
+  .raster.m-zeichnung .eingaben, .raster.m-zeichnung .ergebnis,
+  .raster.m-ergebnis .eingaben, .raster.m-ergebnis .mitte,
+  .raster.m-rechenweg .eingaben { display: none; }
+  .feld { grid-template-columns: 1fr 96px 34px; }
+  .feld input, .feld select, .werkzeug select, .werkzeug input { font-size: 16px; padding: 6px; }
+  .feld.breit select { font-size: 15px; }
+  .werkzeug { gap: 8px; } .exporte { margin-left: 0; }
+  .werkzeug button, .rechenweg button { padding: 8px 14px; font-size: 15px; }
+  .blattrahmen { padding: 4px; overflow: auto; touch-action: pan-x pan-y pinch-zoom; }
+  .ergebnis { overflow-x: auto; }
+  .mobilnav { display: grid; grid-template-columns: repeat(4, 1fr); position: fixed; left: 0; right: 0; bottom: 0; background: #1f3a5f; z-index: 10; padding-bottom: env(safe-area-inset-bottom); }
+  .mobilnav button { background: none; border: none; color: #ffffffcc; padding: 14px 2px; font-size: 14px; }
+  .mobilnav button.aktiv { color: #fff; font-weight: bold; box-shadow: inset 0 3px 0 #ffcd3c; }
+}
+@media print { .mobilnav { display: none !important; } }
+.blattrahmen { overflow: auto; }
+.blattrahmen svg { width: calc(100% * var(--zoom, 1)); max-width: none; }
+.zoom { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 4px 0; }
+.zoom button { width: 34px; height: 30px; border: 1px solid #1f3a5f; background: #fff; color: #1f3a5f; border-radius: 4px; font-size: 18px; cursor: pointer; }
+.zoom button:disabled { opacity: .4; }
+@media print { .blattrahmen svg { width: 100%; } }
