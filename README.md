@@ -26,6 +26,6 @@ T- und E-Treppe: Lauflinie in Laufmitte (Annahme).
 
 ## Handy (Web-App)
 
-Die App läuft über GitHub Pages: https://maikweeting-tech.github.io/treppen-app/
+Die App läuft über GitHub Pages: https://maikweeting-tech.github.io/Treppen-app/
 Auf dem Android-Handy in Chrome öffnen, Menü ⋮ → „App installieren“ bzw. „Zum Startbildschirm hinzufügen“. Danach offline nutzbar.
 Der Zweig `gh-pages` enthält die gebaute App (Inhalt von `dist/`).
