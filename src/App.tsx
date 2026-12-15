@@ -1,5 +1,6 @@
 import type React from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { AktivCtx, SkizzeDurchgang, SkizzeGrundwerte, SkizzeKeil, SkizzeLauf, SkizzePodest, SkizzeRampe, SkizzeVerziehen, SkizzeVerzweigt, SkizzeWendel } from './zeichnung/Skizzen';
 import { rechne, VORGABE, type Eingaben, type Grenzwerte, type Schritt } from './treppe/rechnung';
 import { rechneForm, beispiel, FORMEN, FORM_VORGABE, VARIANTEN, type Form, type FormEingaben } from './treppe/form';
 import { baueGeometrie } from './treppe/geometrie';
@@ -7,14 +8,15 @@ import { fmt, fmtFix, parseZahl } from './treppe/format';
 import { Grundriss, blattPasst, schnittStufe, type Darstellung, type Ebenen, type Format, type Geschoss, type Kopf } from './zeichnung/Grundriss';
 import { exportPdf, exportPng, exportSvg } from './export';
 
-function NumFeld({ label, einheit, wert, onWert, hilfe }: { label: string; einheit?: string; wert: number; onWert: (v: number) => void; hilfe?: string }) {
+function NumFeld({ label, einheit, wert, onWert, hilfe, mk }: { label: string; einheit?: string; wert: number; onWert: (v: number) => void; hilfe?: string; mk?: string }) {
+  const { aktiv, setAktiv } = useContext(AktivCtx);
   const [txt, setTxt] = useState(fmt(wert, 4));
   useEffect(() => { if (parseZahl(txt) !== wert) setTxt(fmt(wert, 4)); }, [wert]); // eslint-disable-line react-hooks/exhaustive-deps
   const v = parseZahl(txt);
   return (
-    <label className="feld" title={hilfe}>
+    <label className={`feld${mk && aktiv === mk ? ' aktiv' : ''}`} title={hilfe}>
       <span className="lab">{label}</span>
-      <input type="text" inputMode="decimal" value={txt} className={Number.isFinite(v) ? '' : 'falsch'}
+      <input type="text" inputMode="decimal" value={txt} onFocus={() => mk && setAktiv(mk)} className={Number.isFinite(v) ? '' : 'falsch'}
         onChange={(e) => { setTxt(e.target.value); const z = parseZahl(e.target.value); if (Number.isFinite(z)) onWert(z); }} />
       <span className="einh">{einheit}</span>
     </label>
@@ -57,6 +59,7 @@ export function App() {
   const [darstellung, setDarstellung] = useState<Darstellung>({ geschoss: 'oberstes', schnittHoehe: 100 });
   const [tab, setTab] = useState<'zeichnung' | 'rechenweg'>('zeichnung');
   const [zoom, setZoom] = useState(1);
+  const [aktiv, setAktiv] = useState('');
   const [mobil, setMobil] = useState<'eingaben' | 'zeichnung' | 'ergebnis' | 'rechenweg'>('eingaben');
   const zeigeMobil = (m: typeof mobil) => { setMobil(m); setTab(m === 'rechenweg' ? 'rechenweg' : 'zeichnung'); window.scrollTo(0, 0); };
   const [meldung, setMeldung] = useState('');
@@ -98,6 +101,7 @@ export function App() {
   const ampelOk = fe.gueltig && fe.zulaessig;
 
   return (
+    <AktivCtx.Provider value={{ aktiv, setAktiv }}>
     <div className="app">
       <header className="kopf nur-bildschirm">
         <h1>Treppen rechnen und zeichnen <small>{FORMEN.find((f) => f.id === F.form)?.name}</small></h1>
@@ -124,96 +128,105 @@ export function App() {
           {eigen && <p className="hinweis eigen">Für diese Form lagen keine Lehrbuchseiten vor. Das Verfahren ist eine eigene Herleitung analog zum Lehrbuch (viertelgewendelt) und prüfbedürftig.</p>}
 
           <h3>Grundwerte</h3>
-          <NumFeld label="Geschosshöhe h" einheit="cm" wert={E.h} onWert={(v) => set('h', v)} />
+          {F.form !== 'rampe' && <SkizzeGrundwerte E={E} erg={erg} />}
+          <NumFeld mk="h" label="Geschosshöhe h" einheit="cm" wert={E.h} onWert={(v) => set('h', v)} />
           {F.form !== 'rampe' && <>
             <div className="umschalter">
               <label><input type="radio" checked={E.steigungModus === 'n'} onChange={() => set('steigungModus', 'n')} /> Anzahl n</label>
               <label><input type="radio" checked={E.steigungModus === 's'} onChange={() => set('steigungModus', 's')} /> Steigung s</label>
             </div>
             {E.steigungModus === 'n'
-              ? <NumFeld label="Anzahl Steigungen n" einheit="Stg." wert={E.nEingabe} onWert={(v) => set('nEingabe', v)} />
-              : <NumFeld label="Steigungshöhe s (Ziel)" einheit="cm" wert={E.sEingabe} onWert={(v) => set('sEingabe', v)} />}
+              ? <NumFeld mk="nEingabe" label="Anzahl Steigungen n" einheit="Stg." wert={E.nEingabe} onWert={(v) => set('nEingabe', v)} />
+              : <NumFeld mk="sEingabe" label="Steigungshöhe s (Ziel)" einheit="cm" wert={E.sEingabe} onWert={(v) => set('sEingabe', v)} />}
             <div className="umschalter">
               <label><input type="radio" checked={E.auftrittModus === 'schritt'} onChange={() => set('auftrittModus', 'schritt')} /> a aus Schrittmaß</label>
               <label><input type="radio" checked={E.auftrittModus === 'direkt'} onChange={() => set('auftrittModus', 'direkt')} /> a direkt</label>
             </div>
             {E.auftrittModus === 'schritt'
-              ? <NumFeld label="Schrittmaß 2s + a" einheit="cm" wert={E.schrittmass} onWert={(v) => set('schrittmass', v)} />
-              : <NumFeld label="Auftritt a" einheit="cm" wert={E.aEingabe} onWert={(v) => set('aEingabe', v)} />}
+              ? <NumFeld mk="schrittmass" label="Schrittmaß 2s + a" einheit="cm" wert={E.schrittmass} onWert={(v) => set('schrittmass', v)} />
+              : <NumFeld mk="aEingabe" label="Auftritt a" einheit="cm" wert={E.aEingabe} onWert={(v) => set('aEingabe', v)} />}
           </>}
-          <NumFeld label={F.form === 'rampe' ? 'Rampenbreite b' : VERZWEIGT.includes(F.form) ? 'Laufbreite Mittellauf b' : 'Nutzbare Laufbreite b'} einheit="cm" wert={E.b} onWert={(v) => set('b', v)} />
-          <NumFeld label="Wangendicke" einheit="cm" wert={E.wd} onWert={(v) => set('wd', v)} />
-          {F.form !== 'rampe' && !VERZWEIGT.includes(F.form) && <NumFeld label={F.form === 'wendel' ? 'Lauflinie ab Spindel' : 'Lauflinie ab Lichtwange'} einheit="cm" wert={E.e} onWert={(v) => set('e', v)} />}
+          {F.form !== 'rampe' && <SkizzeLauf E={E} wendel={F.form === 'wendel'} verzweigt={VERZWEIGT.includes(F.form)} />}
+          <NumFeld mk="b" label={F.form === 'rampe' ? 'Rampenbreite b' : VERZWEIGT.includes(F.form) ? 'Laufbreite Mittellauf b' : 'Nutzbare Laufbreite b'} einheit="cm" wert={E.b} onWert={(v) => set('b', v)} />
+          <NumFeld mk="wd" label="Wangendicke" einheit="cm" wert={E.wd} onWert={(v) => set('wd', v)} />
+          {F.form !== 'rampe' && !VERZWEIGT.includes(F.form) && <NumFeld mk="e" label={F.form === 'wendel' ? 'Lauflinie ab Spindel' : 'Lauflinie ab Lichtwange'} einheit="cm" wert={E.e} onWert={(v) => set('e', v)} />}
 
           {VERZOGEN.includes(F.form) && <>
             <h3>Verziehen</h3>
-            <NumFeld label="Radius Lichtwange r" einheit="cm" wert={E.r} onWert={(v) => set('r', v)} />
+            <SkizzeVerziehen E={E} erg={erg} F={F} />
+            <NumFeld mk="r" label="Radius Lichtwange r" einheit="cm" wert={E.r} onWert={(v) => set('r', v)} />
             <div className="abgeleitet">Radius Lauflinie R = r + {fmt(E.e)} = <b>{fmt(erg.R)} cm</b></div>
-            <NumFeld label={F.form === 'viertel2' ? 'Verzogene Stufen Wendung 1' : 'Verzogene Stufen (ungerade)'} einheit="St." wert={E.m} onWert={(v) => set('m', v)} />
-            <NumFeld label={F.form === 'viertel2' ? 'Auftritte bis Achse 1' : 'Auftritte bis Treppenachse'} einheit="" wert={E.t} onWert={(v) => set('t', v)}
+            <NumFeld mk="m" label={F.form === 'viertel2' ? 'Verzogene Stufen Wendung 1' : 'Verzogene Stufen (ungerade)'} einheit="St." wert={E.m} onWert={(v) => set('m', v)} />
+            <NumFeld mk="t" label={F.form === 'viertel2' ? 'Auftritte bis Achse 1' : 'Auftritte bis Treppenachse'} einheit="" wert={E.t} onWert={(v) => set('t', v)}
               hilfe="Vom Antritt bis zur Treppenachse, auf ,5 endend. Viertelgewendelt im Austritt: N − 4,5 usw." />
             {F.form === 'viertel' && <div className="knoepfe">
               <button onClick={() => set('t', 4.5)}>im Antritt</button>
               <button onClick={() => set('t', Math.max(erg.N - 4.5, 0.5))}>im Austritt</button>
             </div>}
             {F.form === 'viertel2' && <>
-              <NumFeld label="Verzogene Stufen Wendung 2" einheit="St." wert={F.m2} onWert={(v) => setFF('m2', v)} />
-              <NumFeld label="Auftritte bis Achse 2 (ab Antritt)" einheit="" wert={F.t2} onWert={(v) => setFF('t2', v)} />
+              <NumFeld mk="m2" label="Verzogene Stufen Wendung 2" einheit="St." wert={F.m2} onWert={(v) => setFF('m2', v)} />
+              <NumFeld mk="t2" label="Auftritte bis Achse 2 (ab Antritt)" einheit="" wert={F.t2} onWert={(v) => setFF('t2', v)} />
             </>}
           </>}
 
           {PODEST.includes(F.form) && <>
             <h3>Läufe und Podest</h3>
-            <NumFeld label="Steigungen Lauf 1" einheit="Stg." wert={F.n1} onWert={(v) => setFF('n1', Math.round(v))} />
-            {F.form === 'dreilaeufigU' && <NumFeld label="Steigungen Lauf 2" einheit="Stg." wert={F.n2} onWert={(v) => setFF('n2', Math.round(v))} />}
+            <SkizzePodest E={E} F={F} erg={erg} />
+            <NumFeld mk="n1" label="Steigungen Lauf 1" einheit="Stg." wert={F.n1} onWert={(v) => setFF('n1', Math.round(v))} />
+            {F.form === 'dreilaeufigU' && <NumFeld mk="n2" label="Steigungen Lauf 2" einheit="Stg." wert={F.n2} onWert={(v) => setFF('n2', Math.round(v))} />}
             <div className="abgeleitet">Letzter Lauf: {F.form === 'dreilaeufigU' ? erg.n - F.n1 - F.n2 : erg.n - F.n1} Stg.</div>
-            <NumFeld label={F.form === 'geradePodest' ? 'Podestlänge (in Laufrichtung)' : 'Podesttiefe'} einheit="cm" wert={F.podest} onWert={(v) => setFF('podest', v)} hilfe="Mindestens Laufbreite (Annahme, prüfbedürftig)" />
-            {F.form === 'podestU' && <NumFeld label="Treppenauge" einheit="cm" wert={F.auge} onWert={(v) => setFF('auge', v)} />}
+            <NumFeld mk="podest" label={F.form === 'geradePodest' ? 'Podestlänge (in Laufrichtung)' : 'Podesttiefe'} einheit="cm" wert={F.podest} onWert={(v) => setFF('podest', v)} hilfe="Mindestens Laufbreite (Annahme, prüfbedürftig)" />
+            {F.form === 'podestU' && <NumFeld mk="auge" label="Treppenauge" einheit="cm" wert={F.auge} onWert={(v) => setFF('auge', v)} />}
           </>}
 
           {F.form === 'keilpodest' && <>
             <h3>Wendung mit Keilpodest</h3>
-            <NumFeld label="Radius Lichtwange r" einheit="cm" wert={E.r} onWert={(v) => set('r', v)} />
+            <SkizzeKeil E={E} F={F} erg={erg} />
+            <NumFeld mk="r" label="Radius Lichtwange r" einheit="cm" wert={E.r} onWert={(v) => set('r', v)} />
             <div className="abgeleitet">Radius Lauflinie R = r + {fmt(E.e)} = <b>{fmt(erg.R)} cm</b></div>
-            <NumFeld label="Steigungen bis Podest (Lauf 1)" einheit="Stg." wert={F.n1} onWert={(v) => setFF('n1', Math.round(v))} hilfe="Das Podest ist Stufe n1." />
-            <NumFeld label="Podestlänge auf der Lauflinie l_P" einheit="cm" wert={F.keilLP} onWert={(v) => setFF('keilLP', v)} />
-            <NumFeld label="Verzogene Stufen gesamt (gerade)" einheit="St." wert={E.m} onWert={(v) => set('m', v)} hilfe="Je Seite des Podests m : 2 Stufen." />
+            <NumFeld mk="n1" label="Steigungen bis Podest (Lauf 1)" einheit="Stg." wert={F.n1} onWert={(v) => setFF('n1', Math.round(v))} hilfe="Das Podest ist Stufe n1." />
+            <NumFeld mk="keilLP" label="Podestlänge auf der Lauflinie l_P" einheit="cm" wert={F.keilLP} onWert={(v) => setFF('keilLP', v)} />
+            <NumFeld mk="m" label="Verzogene Stufen gesamt (gerade)" einheit="St." wert={E.m} onWert={(v) => set('m', v)} hilfe="Je Seite des Podests m : 2 Stufen." />
           </>}
 
           {VERZWEIGT.includes(F.form) && <>
             <h3>{F.form === 'tTreppe' ? 'T-Treppe' : 'E-Treppe'}</h3>
+            <SkizzeVerzweigt E={E} F={F} erg={erg} />
             <label className="feld breit"><select value={F.verzweigung} onChange={(e) => setFF('verzweigung', e.target.value as FormEingaben['verzweigung'])}>
               {VARIANTEN.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
             </select></label>
-            <NumFeld label={F.verzweigung === 'vereinen' ? 'Steigungen je Seitenlauf (Lauf 1)' : 'Steigungen Mittellauf (Lauf 1)'} einheit="Stg." wert={F.n1} onWert={(v) => setFF('n1', Math.round(v))} />
+            <NumFeld mk="n1" label={F.verzweigung === 'vereinen' ? 'Steigungen je Seitenlauf (Lauf 1)' : 'Steigungen Mittellauf (Lauf 1)'} einheit="Stg." wert={F.n1} onWert={(v) => setFF('n1', Math.round(v))} />
             <div className="abgeleitet">{F.verzweigung === 'vereinen' ? 'Mittellauf' : 'je Seitenlauf'} (Lauf 2): {erg.n - F.n1} Stg.</div>
-            <NumFeld label="Laufbreite Seitenläufe" einheit="cm" wert={F.bSeite} onWert={(v) => setFF('bSeite', v)} />
-            <NumFeld label={F.form === 'tTreppe' ? 'Podesttiefe' : 'Halbpodest-Tiefe'} einheit="cm" wert={F.podest} onWert={(v) => setFF('podest', v)} hilfe="Mindestens Laufbreite (Annahme, prüfbedürftig)" />
-            {F.form === 'dreilaeufig' && <NumFeld label="Treppenauge (je Seite)" einheit="cm" wert={F.auge} onWert={(v) => setFF('auge', v)} />}
+            <NumFeld mk="bSeite" label="Laufbreite Seitenläufe" einheit="cm" wert={F.bSeite} onWert={(v) => setFF('bSeite', v)} />
+            <NumFeld mk="podest" label={F.form === 'tTreppe' ? 'Podesttiefe' : 'Halbpodest-Tiefe'} einheit="cm" wert={F.podest} onWert={(v) => setFF('podest', v)} hilfe="Mindestens Laufbreite (Annahme, prüfbedürftig)" />
+            {F.form === 'dreilaeufig' && <NumFeld mk="auge" label="Treppenauge (je Seite)" einheit="cm" wert={F.auge} onWert={(v) => setFF('auge', v)} />}
             <p className="hinweis">Lauflinie in Laufmitte (Annahme für breite Läufe). Drehrichtung entfällt, die Treppe ist symmetrisch.</p>
           </>}
 
           {F.form === 'wendel' && <>
             <h3>Wendeltreppe</h3>
-            <NumFeld label="Spindeldurchmesser d" einheit="cm" wert={F.spindel} onWert={(v) => setFF('spindel', v)} />
+            <SkizzeWendel E={E} F={F} />
+            <NumFeld mk="spindel" label="Spindeldurchmesser d" einheit="cm" wert={F.spindel} onWert={(v) => setFF('spindel', v)} />
           </>}
 
           {F.form === 'rampe' && <>
             <h3>Rampe <span className="pruef">prüfbedürftig</span></h3>
             <p className="hinweis">Vorgaben nach DIN 18040 (barrierefrei). Gegen die Norm prüfen und den Ausgabestand angeben.</p>
-            <NumFeld label="max. Neigung" einheit="%" wert={F.neigungMax} onWert={(v) => setFF('neigungMax', v)} />
-            <NumFeld label="max. Länge ohne Podest" einheit="cm" wert={F.rampeLmax} onWert={(v) => setFF('rampeLmax', v)} />
-            <NumFeld label="Zwischenpodest Länge" einheit="cm" wert={F.rampePodest} onWert={(v) => setFF('rampePodest', v)} />
+            <SkizzeRampe F={F} />
+            <NumFeld mk="neigungMax" label="max. Neigung" einheit="%" wert={F.neigungMax} onWert={(v) => setFF('neigungMax', v)} />
+            <NumFeld mk="rampeLmax" label="max. Länge ohne Podest" einheit="cm" wert={F.rampeLmax} onWert={(v) => setFF('rampeLmax', v)} />
+            <NumFeld mk="rampePodest" label="Zwischenpodest Länge" einheit="cm" wert={F.rampePodest} onWert={(v) => setFF('rampePodest', v)} />
           </>}
 
           {F.form !== 'rampe' && <>
             <h3>Durchgangshöhe</h3>
             <label className="haken"><input type="checkbox" checked={F.durchgang} onChange={(e) => setFF('durchgang', e.target.checked)} /> Durchgangshöhe nachweisen</label>
             {F.durchgang && <>
-              <NumFeld label="Rohdecke" einheit="cm" wert={F.deckeRoh} onWert={(v) => setFF('deckeRoh', v)} />
-              <NumFeld label="Fußbodenaufbau" einheit="cm" wert={F.fussboden} onWert={(v) => setFF('fussboden', v)} />
-              <NumFeld label="lichte Durchgangshöhe min." einheit="cm" wert={F.hMin} onWert={(v) => setFF('hMin', v)} hilfe="prüfbedürftig gegen DIN 18065" />
-              {F.form === 'wendel' && <NumFeld label="Stufendicke" einheit="cm" wert={F.stufendicke} onWert={(v) => setFF('stufendicke', v)} />}
+              <SkizzeDurchgang F={F} />
+              <NumFeld mk="deckeRoh" label="Rohdecke" einheit="cm" wert={F.deckeRoh} onWert={(v) => setFF('deckeRoh', v)} />
+              <NumFeld mk="fussboden" label="Fußbodenaufbau" einheit="cm" wert={F.fussboden} onWert={(v) => setFF('fussboden', v)} />
+              <NumFeld mk="hMin" label="lichte Durchgangshöhe min." einheit="cm" wert={F.hMin} onWert={(v) => setFF('hMin', v)} hilfe="prüfbedürftig gegen DIN 18065" />
+              {F.form === 'wendel' && <NumFeld mk="stufendicke" label="Stufendicke" einheit="cm" wert={F.stufendicke} onWert={(v) => setFF('stufendicke', v)} />}
             </>}
           </>}
 
@@ -426,5 +439,6 @@ export function App() {
         ))}
       </nav>
     </div>
+    </AktivCtx.Provider>
   );
 }
