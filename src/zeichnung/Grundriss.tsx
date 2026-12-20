@@ -258,7 +258,7 @@ export function Grundriss(props: Props) {
         const mix = (p: Pt, q: Pt): Pt => [p[0] + f * (q[0] - p[0]), p[1] + f * (q[1] - p[1])];
         const PL = mix(A.PL, B.PL), PW = mix(A.PW, B.PW);
         linie(PL, PW, 0.5, '#b00060', '4 1 1 1');
-        const [px, py] = T(PW); text([px, py - 2], 'Deckenkante max.', { size: fs * 0.85, farbe: '#b00060', fett: true });
+        const [px, py] = T(PW); text([px + 1.5 * sx, py - 2], 'Deckenkante max.', { size: fs * 0.85, farbe: '#b00060', fett: true, anker: sx > 0 ? 'start' : 'end' }); text([px + 1.5 * sx, py - 5], `Treppenloch ≥ ${fmt(fe.durchgang.loch)} (Lauflinie)`, { size: fs * 0.8, farbe: '#b00060', anker: sx > 0 ? 'start' : 'end' });
       }
     }
     if (ebenen.bemassung) {
@@ -420,7 +420,7 @@ export function Grundriss(props: Props) {
       const mix = (p: Pt, q: Pt): Pt => [p[0] + f * (q[0] - p[0]), p[1] + f * (q[1] - p[1])];
       const dk = s0.map((A, i) => { const B = s1[i] ?? s1[0]; return [mix(A[0], B[0]), mix(A[1], B[1])] as [Pt, Pt]; });
       for (const [A, B] of dk) linie(A, B, 0.5, '#b00060', '4 1 1 1');
-      const [px, py] = T(dk[0][1]); text([px, py - 2], 'Deckenkante max.', { size: fs * 0.85, farbe: '#b00060', fett: true });
+      const [px, py] = T(dk[0][1]); text([px + 1.5 * sx, py - 2], 'Deckenkante max.', { size: fs * 0.85, farbe: '#b00060', fett: true, anker: sx > 0 ? 'start' : 'end' }); text([px + 1.5 * sx, py - 5], `Treppenloch ≥ ${fmt(fe.durchgang.loch)} (Lauflinie)`, { size: fs * 0.8, farbe: '#b00060', anker: sx > 0 ? 'start' : 'end' });
     }
     if (ebenen.bemassung) {
       const y0 = istE ? Math.min(0, t.lM - t.lS) : 0;
@@ -525,6 +525,18 @@ export function Grundriss(props: Props) {
     };
     if (ebenen.bemassung) {
       kette([0, ...(d ? [xD] : []), lL], -dGes, 7);
+      if (d) {
+        // Treppenloch über der Decke bemaßen
+        const [x1p, yTop] = T([xD, h]), [x2p] = T([lL, h]);
+        const yl = yTop - 8;
+        for (const p of [x1p, x2p]) {
+          el.push(<line key={id()} x1={p} y1={yTop - 1} x2={p} y2={yl - 1.2} stroke="#b00060" strokeWidth={0.13} />);
+          el.push(<line key={id()} x1={p - 0.8} y1={yl + 0.8} x2={p + 0.8} y2={yl - 0.8} stroke="#b00060" strokeWidth={0.35} />);
+        }
+        el.push(<line key={id()} x1={x1p - 1.5} y1={yl} x2={x2p + 1.5} y2={yl} stroke="#b00060" strokeWidth={0.2} />);
+        text([(x1p + x2p) / 2, yl - 1.6], `Treppenloch ≥ ${fmt(d.loch)}`, { size: fs, farbe: '#b00060', fett: true });
+        vMass(xD, [uk, h - F.fussboden, h], -4);
+      }
       kette(la, -dGes, 14);
       vMass(lL + UEBER, [0, uk, h - F.fussboden, h], 4);
       vMass(-UEBER, [0, h], -4);

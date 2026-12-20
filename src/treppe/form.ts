@@ -53,7 +53,7 @@ export interface FormEingaben {
 export const FORM_VORGABE: FormEingaben = {
   form: 'viertel', drehung: 'rechts', t2: 11.5, m2: 7, n1: 8, n2: 4, podest: 100, auge: 20, bSeite: 100, verzweigung: 'teilen', keilLP: 60,
   spindel: 20, neigungMax: 6, rampeLmax: 600, rampePodest: 150,
-  durchgang: false, deckeRoh: 20, fussboden: 12, hMin: 200, stufendicke: 5,
+  durchgang: true, deckeRoh: 20, fussboden: 12, hMin: 200, stufendicke: 5,
 };
 
 /** Beispielwerte beim Wechsel der Form (der Nutzer passt sie danach an). */

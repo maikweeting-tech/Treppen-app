@@ -221,15 +221,15 @@ export function App() {
           </>}
 
           {F.form !== 'rampe' && <>
-            <h3>Durchgangshöhe</h3>
-            <label className="haken"><input type="checkbox" checked={F.durchgang} onChange={(e) => setFF('durchgang', e.target.checked)} /> Durchgangshöhe nachweisen</label>
-            {F.durchgang && <>
+            <h3>Decke und Durchgangshöhe</h3>
+            <>
               <SkizzeDurchgang F={F} />
-              <NumFeld mk="deckeRoh" label="Rohdecke" einheit="cm" wert={F.deckeRoh} onWert={(v) => setFF('deckeRoh', v)} />
-              <NumFeld mk="fussboden" label="Fußbodenaufbau" einheit="cm" wert={F.fussboden} onWert={(v) => setFF('fussboden', v)} />
+              <NumFeld mk="deckeRoh" label="Dicke Rohdecke" einheit="cm" wert={F.deckeRoh} onWert={(v) => setFF('deckeRoh', v)} />
+              <NumFeld mk="fussboden" label="Dicke Fußbodenaufbau" einheit="cm" wert={F.fussboden} onWert={(v) => setFF('fussboden', v)} />
               <NumFeld mk="hMin" label="lichte Durchgangshöhe min." einheit="cm" wert={F.hMin} onWert={(v) => setFF('hMin', v)} hilfe="prüfbedürftig gegen DIN 18065" />
               {F.form === 'wendel' && <NumFeld mk="stufendicke" label="Stufendicke" einheit="cm" wert={F.stufendicke} onWert={(v) => setFF('stufendicke', v)} />}
-            </>}
+              <label className="haken"><input type="checkbox" checked={F.durchgang} onChange={(e) => setFF('durchgang', e.target.checked)} /> Nachweis auch im Grundriss und Rechenweg zeigen</label>
+            </>
           </>}
 
           <h3>Rechenannahmen</h3>
