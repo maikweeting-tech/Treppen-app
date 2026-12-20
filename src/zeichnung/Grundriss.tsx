@@ -90,6 +90,44 @@ export function Grundriss(props: Props) {
 
   const pfad = (pts: Pt[], zu = false) =>
     pts.map((p, i) => { const [x, y] = T(p); return `${i ? 'L' : 'M'}${x.toFixed(3)},${y.toFixed(3)}`; }).join(' ') + (zu ? ' Z' : '');
+  const laenge = (pts: Pt[]) => pts.reduce((L, p, i) => (i ? L + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
+  /** Punkt und Richtung (Grad, Blatt) auf halber Länge eines Linienzugs */
+  const mitte = (pts: Pt[]): { p: Pt; rot: number } => {
+    let rest = laenge(pts) / 2;
+    for (let i = 1; i < pts.length; i++) {
+      const A = pts[i - 1], B = pts[i], l = Math.hypot(B[0] - A[0], B[1] - A[1]);
+      if (rest <= l || i === pts.length - 1) { const f = l ? Math.min(rest / l, 1) : 0; return { p: [A[0] + f * (B[0] - A[0]), A[1] + f * (B[1] - A[1])], rot: winkelZw(T(A), T(B)) }; }
+      rest -= l;
+    }
+    return { p: pts[0], rot: 0 };
+  };
+  /** Treppenloch (Deckenöffnung) im Grundriss: Fläche, Umriss, Längen an Wand- und Lichtwangenseite */
+  const treppenloch = (umriss: Pt[], aussen: Pt[], innen: Pt[], PW: Pt, nameAussen: string, nameInnen = 'Lichtwange') => {
+    el.push(<path key={id()} d={pfad(umriss, true)} fill="#b00060" fillOpacity={0.07} stroke="#b00060" strokeWidth={0.45} strokeDasharray="4 1 1 1" />);
+    const lA = laenge(aussen), lI = laenge(innen);
+    const sp = umriss.map(T);
+    const innerhalb = (x: number, y: number) => {
+      let drin = false;
+      for (let i = 0, k = sp.length - 1; i < sp.length; k = i++) {
+        const [xi, yi] = sp[i], [xk, yk] = sp[k];
+        if ((yi > y) !== (yk > y) && x < ((xk - xi) * (y - yi)) / (yk - yi) + xi) drin = !drin;
+      }
+      return drin;
+    };
+    /** Beschriftung parallel zum Linienzug, um d mm zur Öffnung hin (d > 0) bzw. von ihr weg versetzt */
+    const anZug = (zug: Pt[], t: string, d: number, opt: TextOpt) => {
+      const m = mitte(zug); let rot = m.rot; if (rot > 90) rot -= 180; if (rot < -90) rot += 180;
+      const [x, y] = T(m.p), rr = (rot * Math.PI) / 180;
+      let nx = -Math.sin(rr), ny = Math.cos(rr);
+      if (!innerhalb(x + nx * 1.5, y + ny * 1.5)) { nx = -nx; ny = -ny; }
+      text([x + nx * d, y + ny * d + 0.9], t, { ...opt, rot });
+    };
+    if (aussen.length > 1 && lA >= 1) anZug(aussen, `Treppenloch ${nameAussen} ≥ ${fmt(lA)}`, 2.6, { size: fs * 0.85, farbe: '#b00060', fett: true });
+    if (innen.length > 1 && lI >= 1) anZug(innen, `${nameInnen} ≥ ${fmt(lI)}`, 2.6, { size: fs * 0.85, farbe: '#b00060', fett: true });
+    void PW;
+    anZug(umriss.slice(-1).concat(umriss.slice(0, 1)), 'Deckenkante max.', -2, { size: fs * 0.85, farbe: '#b00060', fett: true });
+    return { lA, lI };
+  };
   const linie = (p: Pt, q: Pt, w = 0.25, farbe = '#000', dash?: string) => {
     const [x1, y1] = T(p), [x2, y2] = T(q);
     el.push(<line key={id()} x1={x1} y1={y1} x2={x2} y2={y2} stroke={farbe} strokeWidth={w} strokeDasharray={dash} />);
@@ -257,8 +295,14 @@ export function Grundriss(props: Props) {
       if (A && B) {
         const mix = (p: Pt, q: Pt): Pt => [p[0] + f * (q[0] - p[0]), p[1] + f * (q[1] - p[1])];
         const PL = mix(A.PL, B.PL), PW = mix(A.PW, B.PW);
-        linie(PL, PW, 0.5, '#b00060', '4 1 1 1');
-        const [px, py] = T(PW); text([px + 1.5 * sx, py - 2], 'Deckenkante max.', { size: fs * 0.85, farbe: '#b00060', fett: true, anker: sx > 0 ? 'start' : 'end' }); text([px + 1.5 * sx, py - 5], `Treppenloch ≥ ${fmt(fe.durchgang.loch)} (Lauflinie)`, { size: fs * 0.8, farbe: '#b00060', anker: sx > 0 ? 'start' : 'end' });
+        // Wandseite: von der Deckenkante über die Wandknicke bis zur Austrittslinie
+        const LN = g.linien[N];
+        const aussen: Pt[] = [PW, ...g.wand.slice(A.idx + 1, LN.idx + 1), LN.PW];
+        // Lichtwange: Abwicklung zwischen den Stellen der Deckenkante und des Austritts
+        const sD = g.lw[j] + f * ((g.lw[Math.min(j + 1, N)] ?? g.lw[j]) - g.lw[j]);
+        const innen: Pt[] = [PL, ...g.wangeInnen.filter((q) => q.s > sD + 1e-6 && q.s < g.lw[N] - 1e-6).map((q) => q.p), LN.PL];
+        const { lA, lI } = treppenloch([...aussen, ...[...innen].reverse()], aussen, innen, PW, 'Wandseite');
+        if (lA > 0 && Math.abs(lA - lI) > 1) leg.push({ t: `Treppenloch: Wandseite ≥ ${fmt(lA)} cm, Lichtwange ≥ ${fmt(lI)} cm`, farbe: '#b00060' });
       }
     }
     if (ebenen.bemassung) {
@@ -306,8 +350,12 @@ export function Grundriss(props: Props) {
     { const [mx, my] = T([0, 0]); el.push(<path key={id()} d={`M${mx - 1.2},${my} h2.4 M${mx},${my - 1.2} v2.4`} stroke="#000" strokeWidth={0.2} />); }
     if (fe.durchgang) {
       const jd = fe.durchgang.xD / erg.a;
-      linie(P(jd, w.ri), P(jd, w.ra + 6), 0.5, '#b00060', '4 1 1 1');
-      text(T(P(jd, w.ra + 12)), 'Deckenkante max.', { size: fs * 0.85, farbe: '#b00060', fett: true });
+      // Öffnung über höchstens eine Umdrehung zeichnen (darüber überdeckt sie sich selbst)
+      const jE = Math.min(N, jd + 360 / w.alpha);
+      const bogen = (rho: number, j0: number, j1: number) => { const n = Math.max(2, Math.ceil(Math.abs(j1 - j0) * 4)); return Array.from({ length: n + 1 }, (_, i) => P(j0 + ((j1 - j0) * i) / n, rho)); };
+      const aussen = bogen(w.ra, jd, jE), innen = bogen(w.ri, jd, jE);
+      treppenloch([...aussen, ...[...innen].reverse()], aussen, innen, P(jd, w.ra), 'außen', 'Spindel');
+      leg.push({ t: `Treppenloch: außen ≥ ${fmt(laenge(aussen))} cm, an der Spindel ≥ ${fmt(laenge(innen))} cm (abgewickelt)`, farbe: '#b00060' });
     }
     if (ebenen.bemassung) { const Rw = w.ra + E.wd; kette([-Rw, -w.ra, -w.ri, w.ri, w.ra, Rw], -Rw, 7); }
     leg.push({ t: `Spindel ${fmt(F.spindel)} cm, r_L = ${fmt(w.rL)} cm, α = ${fmt(w.alpha)}°, Σα = ${fmt(w.winkel)}°` });
