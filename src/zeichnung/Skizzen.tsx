@@ -305,21 +305,31 @@ export function SkizzeRampe({ F }: { F: FormEingaben }) {
 
 // ---------------------------------------------------------------- Durchgangshöhe
 export function SkizzeDurchgang({ F }: { F: FormEingaben }) {
-  const x0 = 30, y0 = 160, sw = 26, sh = 18;
+  const { aktiv } = useContext(AktivCtx);
+  const x0 = 30, y0 = 165, sw = 26, sh = 18;
   const pts: P[] = [[x0 - 20, y0]];
   for (let i = 0; i < 8; i++) { pts.push([x0 + i * sw, y0 - i * sh]); pts.push([x0 + (i + 1) * sw, y0 - i * sh]); }
-  const yd = 30; // UK Decke
+  const yd = 34, xk = 122; // Unterkante Decke, Deckenkante (Treppenloch)
+  const k = sh / sw;
+  const yN = (x: number) => y0 - (x - x0) * k; // Linie über die Stufenvorderkanten
+  const H = yN(xk) - yd; // lotrechter Abstand der Parallelen
+  const an = istAktiv(aktiv, 'hMin');
   return (
-    <Rahmen titel="Durchgangshöhe (Schnitt)" h={175}>
+    <Rahmen titel="Lichte Durchgangshöhe (Schnitt)" h={180}>
       <polyline points={pts.map((p) => p.join(',')).join(' ')} fill="none" stroke={LINIE} strokeWidth={1.6} />
-      <rect x={10} y={yd - 22} width={110} height={14} fill="url(#skSchraff)" stroke={LINIE} />
-      <rect x={10} y={yd - 8} width={110} height={8} fill={GRAU} stroke={LINIE} />
-      <Mass A={[16, yd - 22]} B={[16, yd - 8]} t={`${fmt(F.deckeRoh)}`} k="deckeRoh" ab={-12} />
-      <Mass A={[130, yd - 8]} B={[130, yd]} t={`${fmt(F.fussboden)}`} k="fussboden" ab={10} />
-      <Lab x={125} y={yd - 18} t="Rohdecke + Fußboden oben" />
-      <Mass A={[x0 + 3 * sw + 2, yd]} B={[x0 + 3 * sw + 2, y0 - 3 * sh]} t={`h_min = ${fmt(F.hMin)}`} k="hMin" ab={-9} />
-      <Lab x={150} y={160} t="lotrecht von Stufenvorderkante" /><Lab x={150} y={171} t="bis Unterkante Decke" />
-      {F.form === 'wendel' && <Lab x={150} y={136} t={`Stufendicke ${fmt(F.stufendicke)}`} k="stufendicke" />}
+      <rect x={6} y={yd - 22} width={xk - 6} height={8} fill={GRAU} stroke={LINIE} />
+      <rect x={6} y={yd - 14} width={xk - 6} height={14} fill="url(#skSchraff)" stroke={LINIE} />
+      <line x1={x0 - 8} y1={yN(x0 - 8)} x2={292} y2={yN(292)} stroke={BLAU} strokeWidth={1} strokeDasharray="5 3" />
+      <line x1={x0 - 8} y1={yN(x0 - 8) - H} x2={xk} y2={yd} stroke={an ? AKTIV : BLAU} strokeWidth={an ? 2.2 : 1.2} />
+      <line x1={xk} y1={yd} x2={xk + 70} y2={yN(xk + 70) - H} stroke={an ? AKTIV : BLAU} strokeWidth={an ? 1.6 : 1} strokeDasharray="2 2" />
+      <Mass A={[12, yd - 14]} B={[12, yd]} t={`${fmt(F.deckeRoh)}`} k="deckeRoh" ab={-9} />
+      <Mass A={[xk - 6, yd - 22]} B={[xk - 6, yd - 14]} t={`${fmt(F.fussboden)}`} k="fussboden" ab={-9} />
+      <Lab x={xk + 6} y={yd - 18} t="Rohdecke + Fußboden" />
+      <Mass A={[xk, yN(xk)]} B={[xk, yd]} t={`h = ${fmt(F.hMin)}`} k="hMin" ab={9} />
+      <Lab x={292} y={152} t="blau: Linie über Stufenvorderkanten" anker="end" />
+      <Lab x={xk + 14} y={yd + 34} t="Parallele, lotrecht" k="hMin" /><Lab x={xk + 14} y={yd + 46} t={`${fmt(F.hMin)} darüber`} k="hMin" />
+      <Lab x={292} y={168} t="UK Decke nicht unter der Parallelen" anker="end" />
+      {F.form === 'wendel' && <Lab x={190} y={150} t={`Stufendicke ${fmt(F.stufendicke)}`} k="stufendicke" />}
     </Rahmen>
   );
 }

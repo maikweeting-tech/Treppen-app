@@ -5,7 +5,7 @@ import { rechne, VORGABE, type Eingaben, type Grenzwerte, type Schritt } from '.
 import { rechneForm, beispiel, FORMEN, FORM_VORGABE, VARIANTEN, type Form, type FormEingaben } from './treppe/form';
 import { baueGeometrie } from './treppe/geometrie';
 import { fmt, fmtFix, parseZahl } from './treppe/format';
-import { Grundriss, blattPasst, schnittStufe, type Darstellung, type Ebenen, type Format, type Geschoss, type Kopf } from './zeichnung/Grundriss';
+import { Grundriss, blattPasst, schnittStufe, type Darstellung, type Ebenen, type Format, type Geschoss, type Kopf, type Ansicht } from './zeichnung/Grundriss';
 import { exportPdf, exportPng, exportSvg } from './export';
 
 function NumFeld({ label, einheit, wert, onWert, hilfe, mk }: { label: string; einheit?: string; wert: number; onWert: (v: number) => void; hilfe?: string; mk?: string }) {
@@ -59,6 +59,7 @@ export function App() {
   const [darstellung, setDarstellung] = useState<Darstellung>({ geschoss: 'oberstes', schnittHoehe: 100 });
   const [tab, setTab] = useState<'zeichnung' | 'rechenweg'>('zeichnung');
   const [zoom, setZoom] = useState(1);
+  const [ansicht, setAnsicht] = useState<Ansicht>('grundriss');
   const [aktiv, setAktiv] = useState('');
   const [mobil, setMobil] = useState<'eingaben' | 'zeichnung' | 'ergebnis' | 'rechenweg'>('eingaben');
   const zeigeMobil = (m: typeof mobil) => { setMobil(m); setTab(m === 'rechenweg' ? 'rechenweg' : 'zeichnung'); window.scrollTo(0, 0); };
@@ -69,7 +70,8 @@ export function App() {
   const vf = F.form === 'viertel' ? verfahren : 'verjuengung';
   const fe = useMemo(() => rechneForm(E, F, erg, vf), [E, F, erg, vf]);
   const g = useMemo(() => baueGeometrie(E, erg, fe), [E, erg, fe]);
-  const passt = blattPasst({ E, F, fe, g, format, massstab });
+  const feS = useMemo(() => (ansicht === 'schnitt' && !F.durchgang ? rechneForm(E, { ...F, durchgang: true }, erg, vf) : fe), [ansicht, E, F, erg, vf, fe]);
+  const passt = blattPasst({ E, F, fe: feS, g, format, massstab, ansicht });
   const set = <K extends keyof Eingaben>(k: K, v: Eingaben[K]) => setE((x) => ({ ...x, [k]: v }));
   const setG = (k: keyof Grenzwerte, v: number) => setE((x) => ({ ...x, grenzen: { ...x.grenzen, [k]: v } }));
   const setFF = <K extends keyof FormEingaben>(k: K, v: FormEingaben[K]) => setF((x) => ({ ...x, [k]: v }));
@@ -78,7 +80,7 @@ export function App() {
     setMeldung(`Beispielwerte für „${FORMEN.find((f) => f.id === form)?.name}“ geladen. Bitte an deine Aufgabe anpassen.`);
     if (form === 'rampe') setMassstab(100); else if (massstab > 50) setMassstab(20);
   };
-  const dateiname = `treppe_${F.form}_M1-${massstab}`;
+  const dateiname = `treppe_${F.form}${ansicht === 'schnitt' ? '_schnitt' : ''}_M1-${massstab}`;
   const istViertel = F.form === 'viertel';
   const eigen = FORMEN.find((f) => f.id === F.form)?.eigen;
 
@@ -266,6 +268,8 @@ export function App() {
               <div className="werkzeug nur-bildschirm">
                 {istViertel && <label>Zeichnen nach <select value={verfahren} onChange={(e) => setVerfahren(e.target.value as typeof verfahren)}>
                   <option value="laenge">Längenverfahren</option><option value="verjuengung">Verjüngungsverfahren</option></select></label>}
+                {F.form !== 'rampe' && <label>Ansicht <select value={ansicht} onChange={(e) => setAnsicht(e.target.value as Ansicht)}>
+                  <option value="grundriss">Grundriss</option><option value="schnitt">Schnitt (Durchgangshöhe)</option></select></label>}
                 <label>Maßstab <select value={massstab} onChange={(e) => setMassstab(Number(e.target.value))}>
                   {[10, 15, 20, 25, 50, 100, 200].map((m) => <option key={m} value={m}>1:{m}</option>)}</select></label>
                 <label>Blatt <select value={format} onChange={(e) => setFormat(e.target.value as Format)}>
@@ -307,7 +311,7 @@ export function App() {
                 <button onClick={() => setZoom((z) => Math.min(4, z + 0.5))} disabled={zoom >= 4}>+</button>
               </div>
               <div className="blattrahmen" style={{ ['--zoom' as string]: zoom } as React.CSSProperties}>
-                <Grundriss E={E} erg={erg} F={F} fe={fe} g={g} format={format} massstab={massstab} ebenen={ebenen} kopf={kopf} verfahren={vf} darstellung={darstellung} svgRef={svgRef} />
+                <Grundriss E={E} erg={erg} F={F} fe={feS} g={g} ansicht={ansicht} format={format} massstab={massstab} ebenen={ebenen} kopf={kopf} verfahren={vf} darstellung={darstellung} svgRef={svgRef} />
               </div>
             </main>
 

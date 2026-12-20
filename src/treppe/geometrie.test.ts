@@ -84,10 +84,11 @@ describe('Weitere Formen', () => {
     expect(fe.rampe!.abschnitte).toBe(8);
     expect(fe.rampe!.gesamt).toBeCloseTo(4666.667 + 7 * 150, 2);
   });
-  it('Durchgangshöhe: d = 32, UK = 248 → Decke ab Stufe 3 offen, Loch 364 cm', () => {
+  it('Durchgangshöhe: d = 32, UK = 248, h_K = 48 → x_D = (48 : 17,5 − 1) · 28 = 48,8, Loch 371,2 cm', () => {
     const { fe } = bau('gerade', {}, { durchgang: true, deckeRoh: 20, fussboden: 12, hMin: 200 });
     expect(fe.durchgang!.k0).toBe(3);
-    expect(fe.durchgang!.loch).toBeCloseTo(420 - 56, 6);
+    expect(fe.durchgang!.xD).toBeCloseTo(48.8, 6);
+    expect(fe.durchgang!.loch).toBeCloseTo(371.2, 6);
   });
   it('zweiläufig gerade mit Zwischenpodest: Podest 100 cm als Stufe 8', () => {
     const { fe, g } = bau('geradePodest');

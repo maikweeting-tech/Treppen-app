@@ -26,13 +26,17 @@ interface Props {
   format: Format; massstab: number; ebenen: Ebenen; kopf: Kopf;
   verfahren: 'laenge' | 'verjuengung';
   darstellung: Darstellung;
+  ansicht?: Ansicht;
   svgRef?: Ref<SVGSVGElement>;
 }
-type Lage = Pick<Props, 'E' | 'F' | 'fe' | 'g' | 'format' | 'massstab'>;
+export type Ansicht = 'grundriss' | 'schnitt';
+type Lage = Pick<Props, 'E' | 'F' | 'fe' | 'g' | 'format' | 'massstab' | 'ansicht'>;
+const UEBER = 60; // Fußboden vor dem Antritt bzw. hinter dem Austritt im Schnitt [cm]
 
 /** Ausdehnung der Darstellung in cm, schon gespiegelt. */
 function ausdehnung(p: Lage): [number, number, number, number] {
   const { E, F, fe, g } = p;
+  if (p.ansicht === 'schnitt') { const lL = fe.la[fe.la.length - 1] ?? 0; return [-UEBER - 6, -30, lL + UEBER + 2, E.h + 10]; }
   if (F.form === 'wendel' && fe.wendel) { const R = fe.wendel.ra + E.wd; return [-R, -R, R, R]; }
   if (F.form === 'rampe' && fe.rampe) return [-E.wd, 0, fe.rampe.gesamt + E.wd, E.b];
   if (fe.eTreppe) {
@@ -60,14 +64,21 @@ export function blattPasst(p: Lage): boolean {
   return plazierung(p).passt;
 }
 
+/** Stufenkante j und Anteil f, zwischen denen die Stelle x der Lauflinie liegt. */
+function zwischen(la: number[], x: number): { j: number; f: number } {
+  for (let j = 0; j + 1 < la.length; j++) if (x <= la[j + 1] + 1e-9) return { j, f: Math.max(0, (x - la[j]) / ((la[j + 1] - la[j]) || 1)) };
+  return { j: Math.max(la.length - 2, 0), f: 1 };
+}
+
 function rotCW(v: Pt, phi: number): Pt {
   return [v[0] * Math.cos(phi) + v[1] * Math.sin(phi), -v[0] * Math.sin(phi) + v[1] * Math.cos(phi)];
 }
 
 export function Grundriss(props: Props) {
   const { E, erg, F, fe, g, format, massstab, ebenen, kopf, verfahren, darstellung, svgRef } = props;
+  const schnitt = props.ansicht === 'schnitt';
   const { W, H, k, ox, oy, legX, sfY } = plazierung(props);
-  const sx = F.drehung === 'links' && F.form !== 'rampe' && !fe.eTreppe ? -1 : 1;
+  const sx = F.drehung === 'links' && F.form !== 'rampe' && !fe.eTreppe && !schnitt ? -1 : 1;
   const T = ([x, y]: Pt): Pt => [ox + sx * x * k, oy - y * k];
   const fs = massstab >= 50 ? 1.6 : 2.2;
   const el: ReactNode[] = [];
@@ -241,10 +252,13 @@ export function Grundriss(props: Props) {
     daneben(g.lauf, lL, 0, 'Austritt', { size: fs * 0.85 }, 2.6, 0);
     { const [ax, ay] = T(g.lauf(0)); text([ax, ay + 3], 'Antritt', { size: fs * 0.85 }); }
     if (fe.durchgang) {
-      const L = g.linien[fe.durchgang.linie];
-      if (L) {
-        linie(L.PL, L.PW, 0.5, '#b00060', '4 1 1 1');
-        const [px, py] = T(L.PW); text([px, py - 2], 'Deckenkante min.', { size: fs * 0.85, farbe: '#b00060', fett: true });
+      const { j, f } = zwischen(g.la, fe.durchgang.xD);
+      const A = g.linien[j], B = g.linien[Math.min(j + 1, N)];
+      if (A && B) {
+        const mix = (p: Pt, q: Pt): Pt => [p[0] + f * (q[0] - p[0]), p[1] + f * (q[1] - p[1])];
+        const PL = mix(A.PL, B.PL), PW = mix(A.PW, B.PW);
+        linie(PL, PW, 0.5, '#b00060', '4 1 1 1');
+        const [px, py] = T(PW); text([px, py - 2], 'Deckenkante max.', { size: fs * 0.85, farbe: '#b00060', fett: true });
       }
     }
     if (ebenen.bemassung) {
@@ -291,8 +305,9 @@ export function Grundriss(props: Props) {
     if (ebenen.masse) text(T(P(0.5, w.ri + 4)), fmt(w.aInnen), { size: fs * 0.7, farbe: '#0b3d91', rot: tangente(lauf, 0.5 * erg.a) });
     { const [mx, my] = T([0, 0]); el.push(<path key={id()} d={`M${mx - 1.2},${my} h2.4 M${mx},${my - 1.2} v2.4`} stroke="#000" strokeWidth={0.2} />); }
     if (fe.durchgang) {
-      linie(P(fe.durchgang.linie, w.ri), P(fe.durchgang.linie, w.ra + 6), 0.5, '#b00060', '4 1 1 1');
-      text(T(P(fe.durchgang.linie, w.ra + 12)), 'Deckenkante min.', { size: fs * 0.85, farbe: '#b00060', fett: true });
+      const jd = fe.durchgang.xD / erg.a;
+      linie(P(jd, w.ri), P(jd, w.ra + 6), 0.5, '#b00060', '4 1 1 1');
+      text(T(P(jd, w.ra + 12)), 'Deckenkante max.', { size: fs * 0.85, farbe: '#b00060', fett: true });
     }
     if (ebenen.bemassung) { const Rw = w.ra + E.wd; kette([-Rw, -w.ra, -w.ri, w.ri, w.ra, Rw], -Rw, 7); }
     leg.push({ t: `Spindel ${fmt(F.spindel)} cm, r_L = ${fmt(w.rL)} cm, α = ${fmt(w.alpha)}°, Σα = ${fmt(w.winkel)}°` });
@@ -400,8 +415,12 @@ export function Grundriss(props: Props) {
     if (t.vereinen) for (const f of zw) { const [ax, ay] = T(f(0)); text([ax, ay + 3], 'Antritt', { size: fs * 0.85 }); }
     else { const [ax, ay] = T(zw[0](0)); text([ax, ay + 3], 'Antritt', { size: fs * 0.85 }); }
     if (fe.durchgang) {
-      for (const [A, B] of strecken(fe.durchgang.linie)) linie(A, B, 0.5, '#b00060', '4 1 1 1');
-      const [A] = strecken(fe.durchgang.linie); const [px, py] = T(A[1]); text([px, py - 2], 'Deckenkante min.', { size: fs * 0.85, farbe: '#b00060', fett: true });
+      const { j, f } = zwischen(fe.la, fe.durchgang.xD);
+      const s0 = strecken(j), s1 = strecken(Math.min(j + 1, N));
+      const mix = (p: Pt, q: Pt): Pt => [p[0] + f * (q[0] - p[0]), p[1] + f * (q[1] - p[1])];
+      const dk = s0.map((A, i) => { const B = s1[i] ?? s1[0]; return [mix(A[0], B[0]), mix(A[1], B[1])] as [Pt, Pt]; });
+      for (const [A, B] of dk) linie(A, B, 0.5, '#b00060', '4 1 1 1');
+      const [px, py] = T(dk[0][1]); text([px, py - 2], 'Deckenkante max.', { size: fs * 0.85, farbe: '#b00060', fett: true });
     }
     if (ebenen.bemassung) {
       const y0 = istE ? Math.min(0, t.lM - t.lS) : 0;
@@ -447,13 +466,86 @@ export function Grundriss(props: Props) {
       { t: `Gesamtlänge ${fmt(r.gesamt)} cm`, fett: true });
   };
 
-  if (F.form === 'wendel' && fe.wendel) zeichneWendel();
+  // ---------- Treppenschnitt, abgewickelt entlang der Lauflinie ----------
+  const zeichneSchnitt = () => {
+    const la = fe.la, N = la.length - 1, s = erg.s, h = E.h, lL = la[N];
+    const d = fe.durchgang;
+    const dGes = F.deckeRoh + F.fussboden, uk = h - dGes;
+    const xD = d ? d.xD : 0;
+    const roh = '#e8e8e8';
+    const flaeche = (pts: Pt[], fill: string, w = 0.35) => el.push(<path key={id()} d={pfad(pts, true)} fill={fill} stroke="#000" strokeWidth={w} />);
+    // Fußboden unten, Decke oben links (bis Deckenkante) und rechts (hinter dem Austritt)
+    flaeche([[-UEBER, 0], [0, 0], [0, -dGes], [-UEBER, -dGes]], 'url(#schraff)');
+    if (d) {
+      flaeche([[-UEBER, uk], [xD, uk], [xD, h - F.fussboden], [-UEBER, h - F.fussboden]], 'url(#schraff)');
+      flaeche([[-UEBER, h - F.fussboden], [xD, h - F.fussboden], [xD, h], [-UEBER, h]], roh, 0.25);
+    }
+    flaeche([[lL, uk], [lL + UEBER, uk], [lL + UEBER, h - F.fussboden], [lL, h - F.fussboden]], 'url(#schraff)');
+    flaeche([[lL, h - F.fussboden], [lL + UEBER, h - F.fussboden], [lL + UEBER, h], [lL, h]], roh, 0.25);
+    // Stufenprofil
+    const prof: Pt[] = [[-UEBER, 0], [0, 0]];
+    for (let k = 1; k <= N; k++) { prof.push([la[k - 1], k * s]); prof.push([la[k], k * s]); }
+    prof.push([lL, h]); prof.push([lL + UEBER, h]);
+    el.push(<path key={id()} d={pfad(prof)} fill="none" stroke="#000" strokeWidth={0.5} />);
+    // Linie über die Stufenvorderkanten und Parallele im Abstand h_min
+    const vk: Pt[] = [];
+    for (let k = 1; k <= N; k++) vk.push([la[k - 1], k * s]);
+    vk.push([lL, h]);
+    el.push(<path key={id()} d={pfad(vk)} fill="none" stroke="#1f5fbf" strokeWidth={0.3} strokeDasharray="2 1" />);
+    // Parallele bis zur Höhe OK FFB oben schneiden
+    const par: Pt[] = [];
+    vk.map(([x, y]) => [x, y + F.hMin] as Pt).forEach((q, i, arr) => {
+      if (q[1] <= h) { par.push(q); return; }
+      const v = arr[i - 1];
+      if (v && v[1] < h) par.push([v[0] + ((h - v[1]) / (q[1] - v[1])) * (q[0] - v[0]), h]);
+    });
+    if (par.length && par[0][0] > -1e-9) par.unshift([-UEBER * 0.6, par[0][1] - (UEBER * 0.6 + par[0][0]) * (vk.length > 1 ? (vk[1][1] - vk[0][1]) / ((vk[1][0] - vk[0][0]) || 1) : 0)]);
+    el.push(<path key={id()} d={pfad(par)} fill="none" stroke="#b00060" strokeWidth={0.45} strokeDasharray="6 1 1 1" />);
+    if (d) {
+      // lotrechte Durchgangshöhe an der Deckenkante
+      const hK = uk - F.hMin;
+      const [px, p0] = T([xD, hK]), [, p1] = T([xD, uk]);
+      el.push(<line key={id()} x1={px} y1={p0} x2={px} y2={p1} stroke="#b00060" strokeWidth={0.3} markerStart="url(#pfeilKr)" markerEnd="url(#pfeilKr)" />);
+      text([px - 2.2, (p0 + p1) / 2], `lichte Durchgangshöhe ≥ ${fmt(F.hMin)}`, { size: fs * 0.9, farbe: '#b00060', fett: true, rot: -90 });
+      const [qx, qy] = T([xD, uk]); text([qx + 1.5, qy + 2.5], 'Deckenkante', { size: fs * 0.85, farbe: '#b00060', anker: 'start', fett: true });
+    }
+    // Beschriftungen
+    { const [x, y] = T([la[Math.min(2, N)], 3 * s]); text([x + 2, y - 6], `${erg.n} STG ${fmt(s)}/${fmt(erg.a)}`, { size: fs * 1.05, fett: true, anker: 'start' }); }
+    { const [x, y] = T([-UEBER + 4, 0]); text([x, y - 2], '±0,00 OK FFB', { size: fs * 0.85, anker: 'start' }); }
+    { const [x, y] = T([lL + 4, h]); text([x, y - 2], `+${(h / 100).toFixed(2).replace('.', ',')} OK FFB`, { size: fs * 0.85, anker: 'start' }); }
+    { const [x, y] = T([lL + UEBER * 0.5, uk]); text([x, y + 3], `UK Decke +${(uk / 100).toFixed(2).replace('.', ',')}`, { size: fs * 0.85 }); }
+    if (ebenen.nummern) for (let k = 1; k <= N; k++) { const [x, y] = T([(la[k - 1] + la[k]) / 2, k * s]); text([x, y - 1.8], fe.tritte[k - 1]?.podest ? 'Podest' : `${k}`, { size: fs * 0.8 }); }
+    // Bemaßung
+    const vMass = (x: number, ys: number[], abMm: number) => {
+      const px = T([x, 0])[0] + abMm;
+      const py = ys.map((y) => T([0, y])[1]);
+      el.push(<line key={id()} x1={px} y1={Math.min(...py) - 1.5} x2={px} y2={Math.max(...py) + 1.5} stroke="#000" strokeWidth={0.13} />);
+      for (const p of py) el.push(<line key={id()} x1={px - 0.8} y1={p + 0.8} x2={px + 0.8} y2={p - 0.8} stroke="#000" strokeWidth={0.35} />);
+      for (let i = 0; i + 1 < ys.length; i++) text([px - 1.3, (py[i] + py[i + 1]) / 2], fmt(Math.abs(ys[i + 1] - ys[i])), { size: fs * 0.85, rot: -90 });
+    };
+    if (ebenen.bemassung) {
+      kette([0, ...(d ? [xD] : []), lL], -dGes, 7);
+      kette(la, -dGes, 14);
+      vMass(lL + UEBER, [0, uk, h - F.fussboden, h], 4);
+      vMass(-UEBER, [0, h], -4);
+    }
+    leg.splice(1, 0, { t: 'Schnitt, abgewickelt entlang der Lauflinie' });
+    leg.push({ t: `Decke ${fmt(F.deckeRoh)} + ${fmt(F.fussboden)} cm, UK Decke = ${fmt(uk)} cm über OK FFB unten` });
+    if (d) {
+      leg.push({ t: `Lichte Durchgangshöhe ≥ ${fmt(F.hMin)} cm lotrecht über der Linie der Stufenvorderkanten`, farbe: '#b00060', fett: true });
+      leg.push({ t: `Deckenkante ≤ ${fmt(xD)} cm hinter dem Antritt, Treppenloch ≥ ${fmt(d.loch)} cm`, farbe: '#b00060' });
+    } else leg.push({ t: 'Mit diesen Eingaben ist keine Durchgangshöhe berechenbar.', farbe: '#c00000' });
+    leg.push({ t: `${fmt(F.hMin)} cm ist ein prüfbedürftiger Normwert (DIN 18065).`, farbe: '#555' });
+  };
+
+  if (schnitt && F.form !== 'rampe') zeichneSchnitt();
+  else if (F.form === 'wendel' && fe.wendel) zeichneWendel();
   else if (F.form === 'rampe' && fe.rampe) zeichneRampe();
   else if (fe.eTreppe) zeichneVerzweigt();
   else zeichneTreppe();
 
-  if (F.form !== 'rampe') leg.push({ t: `Darstellung: ${darstellung.geschoss === 'oberstes' ? 'oberstes Geschoss' : darstellung.geschoss === 'normal' ? 'Normalgeschoss' : 'unterstes Geschoss'}${geschnitten ? `, Schnitt in Stufe ${kc}` : ''}` });
-  if (fe.durchgang) leg.push({ t: `Durchgangshöhe ${fmt(F.hMin)} cm: Treppenloch ≥ ${fmt(fe.durchgang.loch)} cm`, farbe: '#b00060' });
+  if (F.form !== 'rampe' && !schnitt) leg.push({ t: `Darstellung: ${darstellung.geschoss === 'oberstes' ? 'oberstes Geschoss' : darstellung.geschoss === 'normal' ? 'Normalgeschoss' : 'unterstes Geschoss'}${geschnitten ? `, Schnitt in Stufe ${kc}` : ''}` });
+  if (fe.durchgang && !schnitt) leg.push({ t: `Durchgangshöhe ${fmt(F.hMin)} cm: Treppenloch ≥ ${fmt(fe.durchgang.loch)} cm`, farbe: '#b00060' });
   if (FORMEN.find((f) => f.id === F.form)?.eigen) leg.push({ t: 'Verfahren für diese Form: eigene Herleitung', farbe: '#7a5800' });
   if (!fe.zulaessig) leg.push({ t: 'Mindestens eine Kontrolle nicht erfüllt', farbe: '#c00000', fett: true });
   leg.push({ t: 'Maße in cm. Normwerte prüfbedürftig (DIN 18065).', farbe: '#555' });
@@ -465,6 +557,8 @@ export function Grundriss(props: Props) {
         <marker id="pfeilK" markerWidth="2.4" markerHeight="1.4" refX="2.3" refY="0.7" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L2.4,0.7 L0,1.4 Z" fill="#333" /></marker>
         <marker id="pfeilOffen" markerWidth="5" markerHeight="3.4" refX="4.6" refY="1.7" orient="auto" markerUnits="userSpaceOnUse"><path d="M0.2,0.2 L4.6,1.7 L0.2,3.2 Z" fill="#fff" stroke="#000" strokeWidth="0.25" /></marker>
         <marker id="pfeilOffenS" markerWidth="5" markerHeight="3.4" refX="4.6" refY="1.7" orient="auto" markerUnits="userSpaceOnUse"><path d="M0.2,0.2 L4.6,1.7 L0.2,3.2 Z" fill="#fff" stroke="#000" strokeWidth="0.25" strokeDasharray="0.8 0.5" /></marker>
+        <marker id="pfeilKr" markerWidth="2.4" markerHeight="1.4" refX="2.3" refY="0.7" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0,0 L2.4,0.7 L0,1.4 Z" fill="#b00060" /></marker>
+        <pattern id="schraff" width="1.6" height="1.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.6" height="1.6" fill="#f4f4f4" /><line x1="0" y1="0" x2="0" y2="1.6" stroke="#777" strokeWidth="0.2" /></pattern>
         <marker id="strich" markerWidth="0.4" markerHeight="2" refX="0.2" refY="1" orient="auto" markerUnits="userSpaceOnUse"><rect x="0" y="0" width="0.4" height="2" fill="#333" /></marker>
       </defs>
       <rect x={0} y={0} width={W} height={H} fill="#fff" />

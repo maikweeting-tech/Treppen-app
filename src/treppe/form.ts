@@ -99,7 +99,8 @@ export interface Wendung {
 }
 
 export interface Durchgang {
-  dGes: number; uk: number; k0: number; loch: number; linie: number;
+  /** xD: Lage der Deckenkante auf der Lauflinie ab Antritt */
+  dGes: number; uk: number; k0: number; loch: number; linie: number; xD: number;
   wendelHoehe?: number;
 }
 
@@ -141,6 +142,22 @@ export interface FormErgebnis {
 }
 
 const EPS = 1e-6;
+
+/** Linie über die Stufenvorderkanten (abgewickelt auf der Lauflinie): Punkte (la[k−1] | k·s), k = 1…N, und (la[N] | (N+1)·s). */
+export function vorderkanten(la: number[], s: number): [number, number][] {
+  const N = la.length - 1;
+  const p: [number, number][] = [];
+  for (let k = 1; k <= N; k++) p.push([la[k - 1], k * s]);
+  p.push([la[N], (N + 1) * s]);
+  return p;
+}
+/** Stelle auf der Lauflinie, an der die Linie über die Stufenvorderkanten die Höhe hK erreicht. */
+export function deckenkante(la: number[], s: number, hK: number): number {
+  const p = vorderkanten(la, s);
+  if (hK <= p[0][1]) return p[0][0] - (p[0][1] - hK) * (la[1] - la[0] || 1) / s;
+  for (let i = 1; i < p.length; i++) if (p[i][1] >= hK) { const f = (hK - p[i - 1][1]) / (p[i][1] - p[i - 1][1]); return p[i - 1][0] + f * (p[i][0] - p[i - 1][0]); }
+  return p[p.length - 1][0];
+}
 
 export function rechneForm(E: Eingaben, F: FormEingaben, erg: Ergebnis, verfahren: 'laenge' | 'verjuengung'): FormErgebnis {
   const P = erg.pi, Ptxt = E.piModus === 'lehrbuch' ? '3,14' : 'π';
@@ -438,12 +455,17 @@ export function rechneForm(E: Eingaben, F: FormEingaben, erg: Ergebnis, verfahre
     const uk = E.h - dGes;
     add(g, 'UK', 'Deckenunterkante über OK FFB unten', 'UK = h − d', `UK = ${fmt(E.h)} − ${fmt(dGes)}`, uk);
     const k0 = Math.max(1, Math.floor((uk - F.hMin) / s + EPS) + 1);
-    add(g, 'k0', 'erste Stufe, über der die Decke offen sein muss', 'k0 · s > UK − h_min', `k0 = ⌊(${fmt(uk)} − ${fmt(F.hMin)}) : ${fmt(s)}⌋ + 1`, k0, 'Stufe', true);
+    add(g, 'k0', 'erste Stufe, deren Vorderkante die Parallele über UK Decke hebt', 'k0 · s > UK − h_min', `k0 = ⌊(${fmt(uk)} − ${fmt(F.hMin)}) : ${fmt(s)}⌋ + 1`, k0, 'Stufe', true);
     const linie = k0 - 1;
-    const loch = F.form === 'wendel' ? (N - linie) * a : lL - (la[linie] ?? 0);
-    add(g, 'l_T', 'Treppenlochlänge auf der Lauflinie (mindestens)', 'l_T = l_L − Lage Stufenkante k0', `l_T = ${fmt(lL)} − ${fmt(la[linie] ?? 0)}`, loch, 'cm', true);
-    durchgang = { dGes, uk, k0, loch, linie };
-    K.push({ stufe: 'ok', text: `Durchgangshöhe ${fmt(F.hMin)} cm (prüfbedürftig gegen DIN 18065): Decke ab Stufenkante ${linie} (vor Stufe ${k0}) offen, Treppenloch ≥ ${fmt(loch)} cm auf der Lauflinie.` });
+    const hK = uk - F.hMin;
+    add(g, 'h_K', 'Höhe der Linie über den Stufenvorderkanten an der Deckenkante', 'h_K = UK − h_min', `h_K = ${fmt(uk)} − ${fmt(F.hMin)}`, hK);
+    const xD = deckenkante(la, s, hK);
+    add(g, 'x_D', 'Deckenkante auf der Lauflinie ab Antritt (Parallele trifft UK Decke)', 'Stufenvorderkanten-Linie auf Höhe h_K', `zwischen Stufenkante ${Math.max(linie - 1, 0)} und ${linie}`, xD, 'cm', true);
+    const lEnde = la[la.length - 1];
+    const loch = lEnde - xD;
+    add(g, 'l_T', 'Treppenlochlänge auf der Lauflinie (mindestens)', 'l_T = l_L − x_D', `l_T = ${fmt(lEnde)} − ${fmt(xD)}`, loch, 'cm', true);
+    durchgang = { dGes, uk, k0, loch, linie, xD };
+    K.push({ stufe: 'ok', text: `Lichte Durchgangshöhe ${fmt(F.hMin)} cm lotrecht über der Linie der Stufenvorderkanten (prüfbedürftig gegen DIN 18065): Deckenkante höchstens ${fmt(xD)} cm hinter dem Antritt, Treppenloch ≥ ${fmt(loch)} cm auf der Lauflinie.` });
     if (wendel) {
       const hW = wendel.proUmdrehung * s - F.stufendicke;
       add(g, 'h_W', 'Durchgangshöhe unter der darüberliegenden Windung', 'h_W = z · s − Stufendicke', `h_W = ${fmt(wendel.proUmdrehung)} · ${fmt(s)} − ${fmt(F.stufendicke)}`, hW, 'cm', true);
