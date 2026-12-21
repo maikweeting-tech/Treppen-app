@@ -7,6 +7,7 @@ import { baueGeometrie } from './treppe/geometrie';
 import { fmt, fmtFix, parseZahl } from './treppe/format';
 import { Grundriss, blattPasst, schnittStufe, type Darstellung, type Ebenen, type Format, type Geschoss, type Kopf, type Ansicht } from './zeichnung/Grundriss';
 import { exportPdf, exportPng, exportSvg } from './export';
+import { pruefeLoch } from './treppe/lochpruefung';
 
 function NumFeld({ label, einheit, wert, onWert, hilfe, mk }: { label: string; einheit?: string; wert: number; onWert: (v: number) => void; hilfe?: string; mk?: string }) {
   const { aktiv, setAktiv } = useContext(AktivCtx);
@@ -20,6 +21,36 @@ function NumFeld({ label, einheit, wert, onWert, hilfe, mk }: { label: string; e
         onChange={(e) => { setTxt(e.target.value); const z = parseZahl(e.target.value); if (Number.isFinite(z)) onWert(z); }} />
       <span className="einh">{einheit}</span>
     </label>
+  );
+}
+
+function LochPruefung({ E, F, onUebernehmen }: { E: Eingaben; F: FormEingaben; onUebernehmen: (n: number, a: number) => void }) {
+  const [l, setL] = useState({ lLoch: 215, bLoch: 90, bMin: 80 });
+  const r = useMemo(() => pruefeLoch({ h: E.h, dGes: F.deckeRoh + F.fussboden, hMin: F.hMin, wd: E.wd, grenzen: E.grenzen, ...l }), [E.h, E.wd, E.grenzen, F.deckeRoh, F.fussboden, F.hMin, l]);
+  const knapp = r.zeilen.reduce<(typeof r.zeilen)[number] | undefined>((m, z) => (!m || z.lochMin < m.lochMin ? z : m), undefined);
+  return (
+    <details className="lochpruef">
+      <summary>Vorhandenes Treppenloch prüfen</summary>
+      <p className="hinweis">Rechnet mit Geschosshöhe, Wangendicke, Decke, Durchgangshöhe und Grenzwerten aus den übrigen Eingaben. Gilt für die Länge auf der Lauflinie; bei verzogenen Treppen zusätzlich Wand- und Lichtwangenseite in der Zeichnung prüfen.</p>
+      <NumFeld label="Lochlänge (Laufrichtung)" einheit="cm" wert={l.lLoch} onWert={(v) => setL({ ...l, lLoch: v })} />
+      <NumFeld label="Lochbreite" einheit="cm" wert={l.bLoch} onWert={(v) => setL({ ...l, bLoch: v })} />
+      <NumFeld label="Laufbreite min." einheit="cm" wert={l.bMin} onWert={(v) => setL({ ...l, bMin: v })} hilfe="prüfbedürftig gegen DIN 18065 (Gebäudeart)" />
+      <p className="hinweis">UK Decke = {fmt(E.h)} − {fmt(F.deckeRoh + F.fussboden)} = {fmt(r.uk)} cm; Linie über den Vorderkanten an der Deckenkante h_K = {fmt(r.uk)} − {fmt(F.hMin)} = {fmt(r.hK)} cm. Nötige Lochlänge l = a · (h − h_K) : s.</p>
+      <ul className="kontrollen">
+        <li className={r.breiteOk ? 'ok' : 'fehler'}>{r.breiteOk ? '✓' : '✗'} Breite: {fmt(l.bLoch)} − 2 · {fmt(E.wd)} = {fmt(r.bNutz)} cm {r.breiteOk ? '≥' : '<'} {fmt(l.bMin)} cm Laufbreite</li>
+        {r.beste
+          ? <li className="ok">✓ Passt: {r.beste.n} Stg. s = {fmt(r.beste.s)} cm, a = {fmt(r.beste.aPasst)} cm (2s + a = {fmt(2 * r.beste.s + r.beste.aPasst)} cm), Lauflänge {fmt(r.beste.laenge)} cm</li>
+          : <li className="fehler">✗ Keine Treppe innerhalb der Grenzwerte passt. Es fehlen mindestens {fmt(r.fehlt)} cm Lochlänge{knapp ? ` (bei ${knapp.n} Stg. ${fmt(knapp.s)}/${fmt(knapp.aVon)} sind ${fmt(knapp.lochMin)} cm nötig; mit dem vorhandenen Loch bleiben dort nur ${fmt(knapp.hErreicht)} cm Durchgangshöhe)` : ''}.</li>}
+      </ul>
+      <table className="lochtab"><thead><tr><th>n</th><th>s</th><th>a zul.</th><th>Loch nötig</th><th>a im Loch</th><th /></tr></thead>
+        <tbody>{r.zeilen.map((z) => (
+          <tr key={z.n} className={z.passt ? 'ja' : 'nein'}>
+            <td>{z.n}</td><td>{fmt(z.s)}</td><td>{fmt(z.aVon)}–{fmt(z.aBis)}</td><td>{fmt(z.lochMin)}</td>
+            <td>{z.passt ? `≤ ${fmt(z.aPasst)}` : '–'}</td>
+            <td><button type="button" onClick={() => onUebernehmen(z.n, z.passt ? z.aPasst : z.aVon)}>übernehmen</button></td>
+          </tr>))}</tbody></table>
+      <p className="hinweis">Grenzwerte und 2,00 m sind prüfbedürftige Vorgaben (DIN 18065). „übernehmen“ setzt n und a in die Grundwerte; danach Zeichnung und Rechenweg prüfen.</p>
+    </details>
   );
 }
 
@@ -229,6 +260,7 @@ export function App() {
               <NumFeld mk="hMin" label="lichte Durchgangshöhe min." einheit="cm" wert={F.hMin} onWert={(v) => setFF('hMin', v)} hilfe="prüfbedürftig gegen DIN 18065" />
               {F.form === 'wendel' && <NumFeld mk="stufendicke" label="Stufendicke" einheit="cm" wert={F.stufendicke} onWert={(v) => setFF('stufendicke', v)} />}
               <label className="haken"><input type="checkbox" checked={F.durchgang} onChange={(e) => setFF('durchgang', e.target.checked)} /> Nachweis auch im Grundriss und Rechenweg zeigen</label>
+              <LochPruefung E={E} F={F} onUebernehmen={(n, a) => setE((x) => ({ ...x, steigungModus: 'n', nEingabe: n, auftrittModus: 'direkt', aEingabe: Math.floor(a * 10) / 10 }))} />
             </>
           </>}
 

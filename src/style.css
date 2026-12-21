@@ -94,3 +94,10 @@ table { border-collapse: collapse; width: 100%; }
 .feld.aktiv .lab { color: #e65c00; font-weight: bold; }
 .feld.aktiv input { border-color: #e65c00; box-shadow: 0 0 0 2px #e65c0033; }
 @media print { .skizze { display: none; } }
+
+.lochpruef { border: 1px solid #b00060; border-radius: 4px; padding: 4px 6px; margin: 8px 0; }
+.lochpruef summary { font-weight: bold; color: #b00060; cursor: pointer; }
+.lochtab { width: 100%; border-collapse: collapse; font-size: 12px; margin: 4px 0; }
+.lochtab th, .lochtab td { border-bottom: 1px solid #ddd; padding: 2px 3px; text-align: right; }
+.lochtab tr.ja td { background: #eef8f0; } .lochtab tr.nein td { color: #777; }
+.lochtab button { font-size: 11px; padding: 1px 4px; }
