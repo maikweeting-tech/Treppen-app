@@ -46,7 +46,9 @@ function ausdehnung(p: Lage): [number, number, number, number] {
   }
   const sx = F.drehung === 'links' ? -1 : 1;
   const xs = [g.bbox[0] * sx, g.bbox[2] * sx];
-  return [Math.min(...xs) - 4, g.bbox[1], Math.max(...xs) + 2, g.bbox[3] + 4];
+  // Platz für die Maßketten in Laufrichtung außen an den Wänden (bis 24 mm auf dem Blatt)
+  const m = 2.4 * p.massstab;
+  return [Math.min(...xs) - 4 - m, g.bbox[1], Math.max(...xs) + 2 + m, g.bbox[3] + 4 + m];
 }
 
 function plazierung(p: Lage) {
@@ -308,6 +310,57 @@ export function Grundriss(props: Props) {
     if (ebenen.bemassung) {
       kette([0, g.b - g.e, g.b], 0, 7);
       kette([-g.wd, 0, g.b, g.b + g.wd], 0, 14);
+      // Maßketten in Laufrichtung außen an der Wand: Stufen an der Wandseite, Treppenloch, Wandlänge
+      const lochPkt = fe.durchgang ? (() => {
+        const { j, f } = zwischen(g.la, fe.durchgang.xD);
+        const A = g.linien[j], B = g.linien[Math.min(j + 1, N)];
+        return A && B ? { PW: [A.PW[0] + f * (B.PW[0] - A.PW[0]), A.PW[1] + f * (B.PW[1] - A.PW[1])] as Pt, idx: A.idx } : undefined;
+      })() : undefined;
+      for (let i = 0; i + 1 < g.wand.length; i++) {
+        const A = g.wand[i], B = g.wand[i + 1], Ao = g.wandAussen[i], Bo = g.wandAussen[i + 1];
+        if (!Ao || !Bo) continue;
+        const L = Math.hypot(B[0] - A[0], B[1] - A[1]);
+        if (L < 1) continue;
+        const u: Pt = [(B[0] - A[0]) / L, (B[1] - A[1]) / L];
+        const t = (P: Pt) => (P[0] - A[0]) * u[0] + (P[1] - A[1]) * u[1];
+        const stufen = g.linien.filter((l) => l.idx === i).map((l) => t(l.PW)).filter((x) => x > 0.05 && x < L - 0.05);
+        // nur bemaßen, wo Stufen an der Wand liegen oder die Wand an Stufen grenzt
+        const hatStufen = g.linien.some((l) => l.idx === i) || (g.linien[0].idx < i && g.linien[N].idx > i);
+        if (!hatStufen) continue;
+        // außen: Abstand Wand – Wandaußenseite als Normale
+        const no: Pt = [(Ao[0] + Bo[0] - A[0] - B[0]) / 2, (Ao[1] + Bo[1] - A[1] - B[1]) / 2];
+        let nn: Pt = [-u[1], u[0]];
+        if (nn[0] * no[0] + nn[1] * no[1] < 0) nn = [-nn[0], -nn[1]];
+        const nl = g.wd;
+        const zuBlatt = (x: number, mm: number): Pt => { const P = T([A[0] + u[0] * x + nn[0] * nl, A[1] + u[1] * x + nn[1] * nl]); const Q = T([A[0] + u[0] * x + nn[0] * (nl + 10), A[1] + u[1] * x + nn[1] * (nl + 10)]); const d = Math.hypot(Q[0] - P[0], Q[1] - P[1]) || 1; return [P[0] + ((Q[0] - P[0]) / d) * mm, P[1] + ((Q[1] - P[1]) / d) * mm]; };
+        const strang = (xs: number[], mm: number, farbe = '#000') => {
+          const q = [...new Set(xs.map((x) => Math.round(x * 100) / 100))].sort((a, b) => a - b);
+          if (q.length < 2) return;
+          const P0 = zuBlatt(q[0], mm), P1 = zuBlatt(q[q.length - 1], mm);
+          const ex = P1[0] - P0[0], ey = P1[1] - P0[1], el0 = Math.hypot(ex, ey) || 1, ux = ex / el0, uy = ey / el0;
+          el.push(<line key={id()} x1={P0[0] - ux * 1.5} y1={P0[1] - uy * 1.5} x2={P1[0] + ux * 1.5} y2={P1[1] + uy * 1.5} stroke={farbe} strokeWidth={0.13} />);
+          let rot = (Math.atan2(uy, ux) * 180) / Math.PI; if (rot > 90) rot -= 180; if (rot < -90) rot += 180;
+          const rr = (rot * Math.PI) / 180, ox = Math.sin(rr) * 1.2, oy = -Math.cos(rr) * 1.2;
+          q.forEach((x) => {
+            const [px, py] = zuBlatt(x, mm), [hx, hy] = zuBlatt(x, 1);
+            el.push(<line key={id()} x1={hx} y1={hy} x2={px + (px - hx) / (Math.hypot(px - hx, py - hy) || 1) * 1.2} y2={py + (py - hy) / (Math.hypot(px - hx, py - hy) || 1) * 1.2} stroke={farbe} strokeWidth={0.13} />);
+            el.push(<line key={id()} x1={px - (ux - uy) * 0.6} y1={py - (uy + ux) * 0.6} x2={px + (ux - uy) * 0.6} y2={py + (uy + ux) * 0.6} stroke={farbe} strokeWidth={0.35} />);
+          });
+          for (let k = 0; k + 1 < q.length; k++) {
+            const [ax, ay] = zuBlatt(q[k], mm), [bx, by] = zuBlatt(q[k + 1], mm);
+            const eng = Math.hypot(bx - ax, by - ay) < 6;
+            const f = eng ? -1.5 : 1;
+            text([(ax + bx) / 2 + ox * f, (ay + by) / 2 + oy * f + 0.9], fmt(q[k + 1] - q[k]), { size: fs * 0.8, rot, farbe });
+          }
+        };
+        strang([0, ...stufen, L], 7);
+        if (lochPkt && lochPkt.idx <= i && g.linien[N].idx >= i) {
+          const xl = lochPkt.idx === i ? t(lochPkt.PW) : 0;
+          const xe = g.linien[N].idx === i ? t(g.linien[N].PW) : L;
+          if (xe - xl > 1) strang([xl, xe], 14, '#b00060');
+          strang([0, L], 21);
+        } else strang([0, L], 14);
+      }
     }
     const verz = fe.wendungen.filter((x) => !x.podest);
     verz.forEach((w, i) => {
