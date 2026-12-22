@@ -234,6 +234,7 @@ export function rechneForm(E: Eingaben, F: FormEingaben, erg: Ergebnis, verfahre
     add(g2, 'l_P', 'Lauflinie über das Podest', `l_P = Vorlauf + π · R · ${theta}/180`, `l_P = ${fmt(vor)} + ${Ptxt} · ${fmt(R)} · ${theta}/180`, bA);
     add(g2, 't_P', 'Podesttiefe (ab letzter Stufenkante bis Wand)', 't_P = Vorlauf + b + r_Auge', `t_P = ${fmt(vor)} + ${fmt(E.b)} + ${fmt(rp)}`, tiefe, 'cm', true);
     K.push({ stufe: tiefe >= E.b - EPS ? 'ok' : 'warn', text: `Podesttiefe ${fmt(tiefe)} cm ≥ Laufbreite ${fmt(E.b)} cm (Annahme Mindestmaß, prüfbedürftig gegen DIN 18065).` });
+    if (F.podest < tiefe - EPS) K.push({ stufe: 'warn', text: `Eingegebene Podesttiefe ${fmt(F.podest)} cm ist kleiner als Laufbreite + Auge/Radius (${fmt(tiefe)} cm); gerechnet und gezeichnet wird mit ${fmt(tiefe)} cm.` });
     tritte = [];
     let nr = 0;
     laeufe.forEach((nl, i) => {
@@ -465,10 +466,13 @@ export function rechneForm(E: Eingaben, F: FormEingaben, erg: Ergebnis, verfahre
     const loch = lEnde - xD;
     add(g, 'l_T', 'Treppenlochlänge auf der Lauflinie (mindestens)', 'l_T = l_L − x_D', `l_T = ${fmt(lEnde)} − ${fmt(xD)}`, loch, 'cm', true);
     durchgang = { dGes, uk, k0, loch, linie, xD };
+    if (xD < -EPS) K.push({ stufe: 'warn', text: `Die Deckenkante liegt ${fmt(-xD)} cm vor dem Antritt: schon über der ersten Stufe reicht die Durchgangshöhe unter der Decke nicht.` });
     K.push({ stufe: 'ok', text: `Lichte Durchgangshöhe ${fmt(F.hMin)} cm lotrecht über der Linie der Stufenvorderkanten (prüfbedürftig gegen DIN 18065): Deckenkante höchstens ${fmt(xD)} cm hinter dem Antritt, Treppenloch ≥ ${fmt(loch)} cm auf der Lauflinie.` });
     if (wendel) {
-      const hW = wendel.proUmdrehung * s - F.stufendicke;
-      add(g, 'h_W', 'Durchgangshöhe unter der darüberliegenden Windung', 'h_W = z · s − Stufendicke', `h_W = ${fmt(wendel.proUmdrehung)} · ${fmt(s)} − ${fmt(F.stufendicke)}`, hW, 'cm', true);
+      // ungünstigste Stelle: über einer Stufe liegt nach 360° erst die Stufe ⌊z⌋ höher (z nicht ganzzahlig)
+      const zU = Math.floor(wendel.proUmdrehung + EPS);
+      const hW = zU * s - F.stufendicke;
+      add(g, 'h_W', 'Durchgangshöhe unter der darüberliegenden Windung (ungünstigste Stelle)', 'h_W = ⌊z⌋ · s − Stufendicke', `h_W = ⌊${fmt(wendel.proUmdrehung)}⌋ · ${fmt(s)} − ${fmt(F.stufendicke)} = ${zU} · ${fmt(s)} − ${fmt(F.stufendicke)}`, hW, 'cm', true);
       durchgang.wendelHoehe = hW;
       K.push({ stufe: hW >= F.hMin - EPS ? 'ok' : 'fehler', text: `Wendeltreppe: Durchgang unter der nächsten Windung ${fmt(hW)} cm ${hW >= F.hMin ? '≥' : '<'} ${fmt(F.hMin)} cm.` });
     }

@@ -25,8 +25,9 @@ function NumFeld({ label, einheit, wert, onWert, hilfe, mk }: { label: string; e
 }
 
 function LochPruefung({ E, F, onUebernehmen }: { E: Eingaben; F: FormEingaben; onUebernehmen: (n: number, a: number) => void }) {
-  const [l, setL] = useState({ lLoch: 215, bLoch: 90, bMin: 80 });
-  const r = useMemo(() => pruefeLoch({ h: E.h, dGes: F.deckeRoh + F.fussboden, hMin: F.hMin, wd: E.wd, grenzen: E.grenzen, ...l }), [E.h, E.wd, E.grenzen, F.deckeRoh, F.fussboden, F.hMin, l]);
+  const [l, setL] = useState({ lLoch: 215, bLoch: 90, bMin: 80, lVerfuegbar: 0 });
+  const schrittSoll = E.auftrittModus === 'schritt' ? E.schrittmass : 63;
+  const r = useMemo(() => pruefeLoch({ h: E.h, dGes: F.deckeRoh + F.fussboden, hMin: F.hMin, wd: E.wd, grenzen: E.grenzen, schrittSoll, ...l }), [E.h, E.wd, E.grenzen, F.deckeRoh, F.fussboden, F.hMin, l, schrittSoll]);
   const knapp = r.zeilen.reduce<(typeof r.zeilen)[number] | undefined>((m, z) => (!m || z.lochMin < m.lochMin ? z : m), undefined);
   return (
     <details className="lochpruef">
@@ -35,19 +36,23 @@ function LochPruefung({ E, F, onUebernehmen }: { E: Eingaben; F: FormEingaben; o
       <NumFeld label="Lochlänge (Laufrichtung)" einheit="cm" wert={l.lLoch} onWert={(v) => setL({ ...l, lLoch: v })} />
       <NumFeld label="Lochbreite" einheit="cm" wert={l.bLoch} onWert={(v) => setL({ ...l, bLoch: v })} />
       <NumFeld label="Laufbreite min." einheit="cm" wert={l.bMin} onWert={(v) => setL({ ...l, bMin: v })} hilfe="prüfbedürftig gegen DIN 18065 (Gebäudeart)" />
+      <NumFeld label="verfügbare Länge Antritt bis Lochende" einheit="cm" wert={l.lVerfuegbar} onWert={(v) => setL({ ...l, lVerfuegbar: v })} hilfe="0 = keine Angabe; Grundrisslänge, in der die Treppe unten Platz hat" />
+      {(l.lLoch <= 0 || l.bLoch <= 0) && <p className="hinweis eigen">Lochlänge und Lochbreite müssen größer als 0 sein.</p>}
+      <p className="hinweis">Annahmen: Die Austrittskante liegt am Lochende (Treppe endet bündig an der Decke), die Wangen liegen im Loch, empfohlener Auftritt für 2s + a ≈ {fmt(schrittSoll)} cm.</p>
       <p className="hinweis">UK Decke = {fmt(E.h)} − {fmt(F.deckeRoh + F.fussboden)} = {fmt(r.uk)} cm; Linie über den Vorderkanten an der Deckenkante h_K = {fmt(r.uk)} − {fmt(F.hMin)} = {fmt(r.hK)} cm. Nötige Lochlänge l = a · (h − h_K) : s.</p>
       <ul className="kontrollen">
         <li className={r.breiteOk ? 'ok' : 'fehler'}>{r.breiteOk ? '✓' : '✗'} Breite: {fmt(l.bLoch)} − 2 · {fmt(E.wd)} = {fmt(r.bNutz)} cm {r.breiteOk ? '≥' : '<'} {fmt(l.bMin)} cm Laufbreite</li>
         {r.beste
-          ? <li className="ok">✓ Passt: {r.beste.n} Stg. s = {fmt(r.beste.s)} cm, a = {fmt(r.beste.aPasst)} cm (2s + a = {fmt(2 * r.beste.s + r.beste.aPasst)} cm), Lauflänge {fmt(r.beste.laenge)} cm</li>
+          ? <li className="ok">✓ Passt: {r.beste.n} Stg. s = {fmt(r.beste.s)} cm, a = {fmt(r.beste.aEmpf)} cm (2s + a = {fmt(2 * r.beste.s + r.beste.aEmpf)} cm; ins Loch passt a bis {fmt(r.beste.aPasst)} cm), Lauflänge {fmt(r.beste.laenge)} cm</li>
           : <li className="fehler">✗ Keine Treppe innerhalb der Grenzwerte passt. Es fehlen mindestens {fmt(r.fehlt)} cm Lochlänge{knapp ? ` (bei ${knapp.n} Stg. ${fmt(knapp.s)}/${fmt(knapp.aVon)} sind ${fmt(knapp.lochMin)} cm nötig; mit dem vorhandenen Loch bleiben dort nur ${fmt(knapp.hErreicht)} cm Durchgangshöhe)` : ''}.</li>}
       </ul>
-      <table className="lochtab"><thead><tr><th>n</th><th>s</th><th>a zul.</th><th>Loch nötig</th><th>a im Loch</th><th /></tr></thead>
+      <table className="lochtab"><thead><tr><th>n</th><th>s</th><th>a zul.</th><th>Loch nötig</th><th>a empf.</th><th>Lauf&shy;länge</th><th /></tr></thead>
         <tbody>{r.zeilen.map((z) => (
           <tr key={z.n} className={z.passt ? 'ja' : 'nein'}>
             <td>{z.n}</td><td>{fmt(z.s)}</td><td>{fmt(z.aVon)}–{fmt(z.aBis)}</td><td>{fmt(z.lochMin)}</td>
-            <td>{z.passt ? `≤ ${fmt(z.aPasst)}` : '–'}</td>
-            <td><button type="button" onClick={() => onUebernehmen(z.n, z.passt ? z.aPasst : z.aVon)}>übernehmen</button></td>
+            <td>{Number.isFinite(z.aEmpf) ? fmt(z.aEmpf) : '–'}</td>
+            <td className={z.raumOk ? '' : 'zuLang'}>{fmt(z.laenge)}</td>
+            <td><button type="button" onClick={() => onUebernehmen(z.n, Number.isFinite(z.aEmpf) ? z.aEmpf : z.aVon)}>übernehmen</button></td>
           </tr>))}</tbody></table>
       <p className="hinweis">Grenzwerte und 2,00 m sind prüfbedürftige Vorgaben (DIN 18065). „übernehmen“ setzt n und a in die Grundwerte; danach Zeichnung und Rechenweg prüfen.</p>
     </details>

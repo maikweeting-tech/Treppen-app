@@ -101,3 +101,4 @@ table { border-collapse: collapse; width: 100%; }
 .lochtab th, .lochtab td { border-bottom: 1px solid #ddd; padding: 2px 3px; text-align: right; }
 .lochtab tr.ja td { background: #eef8f0; } .lochtab tr.nein td { color: #777; }
 .lochtab button { font-size: 11px; padding: 1px 4px; }
+.lochtab td.zuLang { color: #c00000; font-weight: bold; }
